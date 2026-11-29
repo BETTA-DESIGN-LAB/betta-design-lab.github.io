@@ -4,7 +4,7 @@
     {
       "id": "bubble",
       "name": "Bubble Letter",
-      "status": "beta",
+      "status": "live",
       "category": "Creatività",
       "blurb": "Lettere soffici con texture stampabili, colori e supporti personalizzati."
     },
@@ -81,7 +81,7 @@
     {
       "id": "desk-organizer",
       "name": "Desk organizer",
-      "status": "beta",
+      "status": "live",
       "category": "Ufficio",
       "blurb": "Organizer modulari per la scrivania."
     },
@@ -95,23 +95,30 @@
     {
       "id": "thermoform",
       "name": "Thermoform",
-      "status": "beta",
+      "status": "live",
       "category": "Creatività",
       "blurb": "Sagome piatte, stampi bombati e chiusure per oggetti termoformati."
     },
     {
       "id": "stamp",
       "name": "Timbri",
-      "status": "beta",
+      "status": "live",
       "category": "Creatività",
       "blurb": "Timbri con testo, SVG e icone, piastre intercambiabili e quattro manici avvitabili."
     },
     {
       "id": "city-map",
       "name": "Mappe 3D",
-      "status": "beta",
+      "status": "live",
       "category": "Creatività",
       "blurb": "Trasforma un quartiere in un plastico stampabile con edifici, strade, acqua e parchi."
+    },
+    {
+      "id": "emboss",
+      "name": "Timbri a secco",
+      "status": "live",
+      "category": "Creatività",
+      "blurb": "Testi, SVG e icone in rilievo sulla carta. Matrici complementari con cerniera e perno stampabile."
     }
   ]
 }
