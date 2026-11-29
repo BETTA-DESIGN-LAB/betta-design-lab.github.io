@@ -112,13 +112,6 @@
       "status": "live",
       "category": "Creatività",
       "blurb": "Trasforma un quartiere in un plastico stampabile con edifici, strade, acqua e parchi."
-    },
-    {
-      "id": "emboss",
-      "name": "Timbri a secco",
-      "status": "live",
-      "category": "Creatività",
-      "blurb": "Testi, SVG e icone in rilievo sulla carta. Matrici complementari con cerniera e perno stampabile."
     }
   ]
 }
