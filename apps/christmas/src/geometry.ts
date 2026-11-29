@@ -37,7 +37,26 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  case 'snowflake':outline=flake(R,Math.max(2.4,p.size*.045));break;
  case 'heart':outline=polygon(Array.from({length:120},(_,i)=>{const t=i*Math.PI/60;return [R*Math.sin(t)**3,R*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/16] as Vec2;}));break;
  case 'bell':outline=union([polygon([[-R*.8,-R*.65],[R*.8,-R*.65],[R*.5,-R*.3],[R*.4,R*.55],[0,R*.75],[-R*.4,R*.55],[-R*.5,-R*.3]]),circle(R*.16,0,-R*.72)]);break;
- case 'gingerbread':outline=union([circle(R*.27,0,R*.7),rect(R*.47,R*.8,0,R*.05),segment([-R*.58,R*.32],[R*.58,R*.32],R*.28),segment([-R*.13,-R*.23],[-R*.38,-R*.8],R*.31),segment([R*.13,-R*.23],[R*.38,-R*.8],R*.31)]);break;
+ case 'gingerbread':{
+ // Profilo continuo, senza spigoli fra collo, spalle e gambe.
+ const points:Vec2[]=[[0,R]];let from:Vec2=[0,1];
+ const curve=(c1:Vec2,c2:Vec2,to:Vec2)=>{for(let i=1;i<=20;i++){const t=i/20,u=1-t;points.push([R*(u*u*u*from[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*to[0]),R*(u*u*u*from[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*to[1])]);}from=to;};
+ // Testa circolare, mani corte all'altezza delle spalle e piedi pieni.
+ // Disegna una metà e specchiala per mantenere le proporzioni simmetriche.
+ curve([.243,1],[.44,.803],[.44,.56]);
+ curve([.44,.427],[.381,.306],[.285,.225]);
+ curve([.325,.215],[.382,.258],[.455,.325]);
+ curve([.528,.392],[.60,.455],[.685,.425]);
+ curve([.818,.378],[.846,.211],[.745,.12]);
+ curve([.665,.048],[.545,-.035],[.465,-.12]);
+ curve([.401,-.188],[.405,-.28],[.435,-.385]);
+ curve([.464,-.486],[.527,-.571],[.585,-.66]);
+ curve([.691,-.823],[.637,-.968],[.493,-.99]);
+ curve([.354,-1.012],[.247,-.935],[.19,-.833]);
+ curve([.139,-.742],[.065,-.61],[0,-.61]);
+ points.push(...points.slice(0,-1).reverse().map(([x,y])=>[-x,y] as Vec2));
+ outline=polygon(points);break;
+ }
  default:outline=union([circle(R),rect(R*.38,R*.22,0,R*.98)]);
  }
  // Adatta il nome intero, senza ritagliare i tratti delle lettere.
