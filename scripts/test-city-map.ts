@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import './test-pisa-cathedral.ts';
+import {pitchedRoof} from '../apps/city-map/src/roofs.ts';
 import {readFileSync} from 'node:fs';
 import {bounds,loadManifold,Scope} from '@bdl/geometry';
 import {to3MF,toSTL} from '@bdl/export';
@@ -200,3 +201,68 @@ for(const markerShape of ['star','heart','initial']){
 }
 assert.equal(markerMeshes.size,3);
 console.log('Mappe 3D: tre forme separabili, foro cieco e STL verificati.');
+
+const roofPin=build(M,FLORENCE,[little[0]],{...sample,marker:true});
+assert.equal(roofPin.markerAdjusted,1);
+assert.ok(roofPin.placedMarkers);
+assert.ok(bounds([roofPin.placedMarkers]).max[2]<sample.base+3);
+const drilled=toManifold(roofPin.solid);
+assert.ok(drilled.rayCast([0,0,20],[0,0,-1])[0].position[2]>sample.base+2);
+drilled.delete();
+
+const lowBuilding={...little[0],tags:{building:'yes',height:'8'}};
+const exactPin=build(M,FLORENCE,[lowBuilding],{...sample,marker:true});
+assert.equal(exactPin.markerAdjusted,0);
+assert.deepEqual(exactPin.primaryMarker,{lat:FLORENCE.lat,lon:FLORENCE.lon});
+const cleared=toManifold(exactPin.solid);
+assert.ok(Math.abs(cleared.rayCast([0,0,20],[0,0,-1])[0].position[2]-1.2)<.001);
+assert.ok(Math.abs(cleared.rayCast([2,0,20],[2,0,-1])[0].position[2]-3)<.001);
+cleared.delete();
+const churchPin=build(M,FLORENCE,[{...lowBuilding,tags:{building:'church',height:'8'}}],{...sample,marker:true});
+assert.equal(churchPin.markerAdjusted,1);
+
+const amsColors={...sample,colorMode:'ams4',waterColor:'#0000ff',groundColor:'#cccccc',greenColor:'#00ff00'};
+const dryMap=build(M,FLORENCE,little.filter(feature=>feature.tags?.natural!=='water'),amsColors);
+assert.ok(dryMap.parts.some(part=>part.id==='parks'&&part.color===amsColors.greenColor));
+assert.ok(dryMap.parts.every(part=>part.color!==amsColors.waterColor));
+const wetMap=build(M,FLORENCE,little,amsColors);
+assert.ok(wetMap.parts.some(part=>part.id==='water'&&part.color===amsColors.waterColor));
+assert.ok(wetMap.parts.every(part=>part.color!==amsColors.waterColor||part.id==='water'));
+
+assert.ok(wetMap.parts.some(part=>part.id==='parks'&&part.color===amsColors.greenColor));
+assert.ok(wetMap.parts.some(part=>part.id==='rails'&&part.color===amsColors.groundColor));
+assert.equal(new Set(wetMap.parts.map(part=>part.color)).size,4);
+const withoutGreen=build(M,FLORENCE,little.filter(feature=>feature.tags?.leisure!=='park'),amsColors);
+assert.ok(withoutGreen.parts.every(part=>part.color!==amsColors.greenColor));
+
+const streetAndPath=[
+  line(81,{highway:'residential'},[.2,.2],[.8,.2]),
+  line(82,{highway:'footway'},[.2,.7],[.8,.7]),
+];
+for(const colorMode of ['free','ams4','ams8']){
+  for(const samePathColor of [false,true]){
+    const roadColor='#111111',pathColor='#999999';
+    const projects=build(M,FLORENCE,streetAndPath,{...sample,colorMode,samePathColor,roadColor,pathColor});
+    assert.equal(projects.parts.find(part=>part.id==='roads')?.color,roadColor);
+    assert.equal(projects.parts.find(part=>part.id==='paths')?.color,samePathColor?roadColor:pathColor);
+  }
+}
+
+for (const profile of ['gabled', 'hipped']) {
+  const scope = new Scope();
+  try {
+    const shape = scope.t(M.CrossSection.square([10, 20], true));
+    const roof = pitchedRoof(M, scope, shape, {'roof:shape': profile}, 12, 4, 3);
+    assert.equal(roof.status(), 'NoError');
+    assert.ok(Math.abs(roof.boundingBox().max[2] - 15) < .001);
+    assert.ok(Math.abs(roof.boundingBox().min[2] - 3) < .001);
+    const expected = profile === 'gabled' ? 2000 : 1933.333333;
+    assert.ok(Math.abs(roof.volume() - expected) < 3);
+    const turned = pitchedRoof(M, scope, shape, {'roof:shape': profile, 'roof:direction': '45'}, 12, 4, 3);
+    assert.equal(turned.status(), 'NoError');
+    assert.ok(turned.volume() < 2400 && turned.volume() > 1600);
+  } finally {
+    scope.free();
+  }
+}
+console.log('Mappe 3D: tetti a falde, padiglione, direzione, altezze e volumi verificati.');

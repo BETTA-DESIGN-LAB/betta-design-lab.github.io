@@ -1,5 +1,7 @@
+import './test-christmas-fit.ts';
+import './test-bubble.ts';
 import './test-city-map.ts';
-
+import './test-emboss.ts';
 import './test-keychain-support.ts';
 import './test-vase-design.ts';
 import './test-keychain-letter-detail.ts';
