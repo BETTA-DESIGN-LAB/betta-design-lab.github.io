@@ -4,9 +4,9 @@ import {groundSurface} from './terrain.ts';
 import type {Elevation} from './elevation.ts';
 import {outline,type Form} from './forms.ts';
 import {DEFAULT_MAGNET,MARKER_PEG_LENGTH,MARKER_SOCKET_RADIUS,MARKER_SOCKET_DEPTH,markerMesh,pins,rearMount} from './accessories.ts';
+import {PITCHED_ROOFS,pitchedRoof} from './roofs.ts';
 import {pisaBaptistery,baptisteryMesh} from './landmarks.ts';
 import {pisaCathedral,cathedralMesh,PISA_CATHEDRAL_HEIGHT} from './cathedral.ts';
-import {PITCHED_ROOFS,pitchedRoof} from './roofs.ts';
 import {makeCaption,type Captions,type TextShape} from './caption.ts';
 export const modelDefaults={
   trayThickness:2.4,
@@ -16,7 +16,7 @@ export const modelDefaults={
   frameColor:'#252729',captionColor:'#ffffff',simple:false,highlight:false,rail:true,bridges:true,trees:false,
   extraPins:'',mount:'none',magnetCode:DEFAULT_MAGNET as string,colorMode:'free',palette:'classic',bandCount:2,cut1:0,cut2:0,cut3:0,
   groundColor:'#e4d9c5',buildingColor:'#fff3dc',roadColor:'#676e75',
-  pathColor:'#a99e8e',waterColor:'#4387a3',greenColor:'#7f9969'
+  samePathColor:false,pathColor:'#a99e8e',waterColor:'#4387a3',greenColor:'#7f9969'
 };
 export interface Settings extends Partial<typeof modelDefaults> {
   size:number;base:number;relief:number;fallback:number;roads:boolean;water:boolean;green:boolean;
@@ -224,7 +224,7 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
       solids.push({id:'water',name:'Acqua incisa',color:p.waterColor,mesh:inlay});
     }else add('water','Acqua',p.waterColor,water,.24);
     add('roads','Strade',p.roadColor,roads,p.roadHeight);
-    add('paths','Sentieri',p.pathColor,lanes,Math.min(.24,p.roadHeight));
+    add('paths','Sentieri',p.samePathColor?p.roadColor:p.pathColor,lanes,Math.min(.24,p.roadHeight));
     add('rails','Ferrovie',p.roadColor,tracks,.45);
     const buildingsSolid=t(M.Manifold.union(buildings)),featureSolid=t(M.Manifold.union(featured));
     const normal=t(buildingsSolid.subtract(featureSolid));
@@ -400,15 +400,22 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
       }
       if(!top.isEmpty())parts.push(part('band-top','Fascia superiore',colors[changes.length],top));
     }else{
-      const surfaceIds=new Set(['base','frame','eyelet']);
       const detailIds=new Set(['roads','paths','rails','bridges']);
       const buildingIds=new Set(['buildings','caption','highlight','north','scale']);
+      const amsGroup=(id:string)=>id==='water'?'water':id==='parks'||id==='trees'?'green':
+        buildingIds.has(id)?'buildings':id==='paths'?'paths':detailIds.has(id)||id==='route'?'roads':'ground';
+      const amsColors={water:p.waterColor,green:p.greenColor,buildings:p.buildingColor,roads:p.roadColor,paths:p.samePathColor?p.roadColor:p.pathColor,ground:p.groundColor};
+      const amsCount=()=>new Set(printableLayers.map(layer=>amsColors[amsGroup(layer.id)].toLowerCase())).size;
+      if(p.colorMode==='ams4'&&amsCount()>4){
+        const hasRoads=printableLayers.some(layer=>amsGroup(layer.id)==='roads');
+        amsColors.paths=hasRoads?amsColors.roads:amsColors.ground;
+        if(amsCount()>4)amsColors.paths=amsColors.roads=amsColors.ground;
+      }
       parts=printableLayers.map(s=>{
         let color=s.color;
-        if(p.colorMode==='ams4')color=surfaceIds.has(s.id)?p.groundColor:detailIds.has(s.id)||s.id==='marker'?p.roadColor:
-          buildingIds.has(s.id)?p.buildingColor:p.waterColor;
+        if(p.colorMode==='ams4')color=amsColors[amsGroup(s.id)];
         if(p.colorMode==='ams8'){
-          if(detailIds.has(s.id))color=p.roadColor;
+          if(detailIds.has(s.id)&&s.id!=='paths')color=p.roadColor;
           else if(s.id==='trees')color=p.greenColor;
           else if(s.id==='north'||s.id==='scale'||s.id==='caption')color=p.captionColor;
           else if(s.id==='highlight'||s.id==='route'||s.id==='marker')color='#ff4b16';

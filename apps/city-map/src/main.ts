@@ -219,6 +219,9 @@ const colors=colorKeys.map((key,i)=>colorPicker({
   label:['Terreno','Edifici','Strade','Sentieri','Acqua','Verde','Base','Scritta'][i],value:settings[key],palette:MAP_COLORS,
   onChange:v=>{settings={...settings,[key]:v,palette:'custom'};schedule();}
 }));
+const samePathColor=toggle({label:'Sentieri dello stesso colore delle strade',value:settings.samePathColor,onChange:value=>{
+  settings={...settings,samePathColor:value};syncControls();schedule();
+}}).root;
 const swatches=colors.map(color=>color.root);
 const pinInput=el('textarea',{class:'bdl-text-input',rows:3,maxlength:600,'aria-label':'Altri segnaposto (latitudine, longitudine)'});
 pinInput.value=settings.extraPins;
@@ -252,7 +255,7 @@ const cutRows=(['cut1','cut2','cut3'] as const).map((key,i)=>range(key,'Cambio '
 const bands=el('div',{},range('bandCount','Numero di colori',2,4,1,''),...cutRows,
   el('p',{class:'bdl-hint'},'Usa 0 mm per scegliere la quota in automatico. Imposta la pausa alla quota mostrata nello slicer.'),changes);
 const filaments=el('p',{class:'bdl-hint','aria-live':'polite'});
-const mode=choose('Modalità colore',[['free','Libera'],['ams4','AMS 4 colori'],['ams8','AMS 8 colori'],['height','Per altezza (1 ugello)']],settings.colorMode,v=>{
+const mode=choose('Modalità colore',[['free','Libera'],['ams4','AMS fino a 4 colori'],['ams8','AMS 8 colori'],['height','Per altezza (1 ugello)']],settings.colorMode,v=>{
   settings={...settings,colorMode:v};syncControls();schedule();
 });
 function setPalette(key:string){
@@ -293,6 +296,7 @@ const copy=button({label:'Copia link al progetto',onClick:async()=>{
 const trayColorHint=el('p',{class:'bdl-hint'},'Il colore della scritta sul vassoio serve a distinguerla in anteprima. Nel Base STL è un rilievo da stampare insieme al vassoio.');
 function syncControls(){
   const framed=frameActive();
+  samePathColor.hidden=!settings.paths||settings.colorMode==='height';
   markerOptions.hidden=!settings.marker&&!settings.extraPins.trim();
   markerInitialRow.hidden=settings.markerShape!=='initial';
   trayColorHint.hidden=!framed||settings.form==='cube';
@@ -311,7 +315,7 @@ function syncControls(){
   waterControls.hidden=!settings.water;waterDepth.hidden=settings.waterMode!=='incised';
   simple.hidden=!settings.buildings;highlight.hidden=!settings.buildings;trees.hidden=!settings.green;
   bands.hidden=settings.colorMode!=='height';cutRows.forEach((row,i)=>{row.hidden=i>=settings.bandCount-1;});
-  [true,settings.buildings,settings.roads,settings.paths,settings.water,settings.green,framed,framed||(settings.colorMode==='height'&&settings.bandCount===4)].forEach((visible,i)=>{swatches[i].hidden=!visible;});
+  [true,settings.buildings,settings.roads||(settings.paths&&settings.samePathColor&&settings.colorMode!=='height')||(settings.colorMode==='ams4'&&(settings.paths||settings.rail||settings.bridges)),settings.paths&&!settings.samePathColor&&settings.colorMode!=='height',settings.water&&(!result||settings.colorMode==='height'||result.parts.some(part=>part.id==='water')),settings.green&&(!result||settings.colorMode==='height'||result.parts.some(part=>part.id==='parks'||part.id==='trees')),framed,framed||(settings.colorMode==='height'&&settings.bandCount===4)].forEach((visible,i)=>{swatches[i].hidden=!visible;});
 }
 const ratios=el('label',{},'Proporzioni',ratio);
 const baseControl=range('base','Spessore sotto il terreno',2,10,.2,'mm');
@@ -337,7 +341,7 @@ shell.panel.append(
     terrainToggle,terrainRow,buildingControls,roadControl,coverage),
   section('Livelli',layer('buildings','Edifici'),simple,highlight,layer('roads','Strade'),layer('paths','Marciapiedi e sentieri'),
     layer('rail','Ferrovie'),layer('bridges','Ponti'),layer('water','Acqua'),waterControls,layer('green','Parchi e aree verdi'),trees),
-  section('Colori dei livelli',mode,filaments,bands,el('p',{},'Palette pronte'),paletteControls,...swatches,trayColorHint),
+  section('Colori dei livelli',mode,filaments,bands,el('p',{},'Palette pronte'),paletteControls,samePathColor,...swatches,trayColorHint),
   section('Progetto',copy,el('p',{class:'bdl-hint'},'Il link conserva area e impostazioni. Gli estratti importati si aprono dal file JSON.')),
   section('Stampa',el('p',{class:'bdl-hint'},'Usa il 3MF per assegnare i filamenti ai livelli o lo STL per un modello monocolore. Verifica i dettagli fini nell’anteprima dello slicer. Con la cornice, stampa base-mappa.stl a parte e appoggia il plastico nel vassoio.')),
   section('Fonte dei dati',attribution,el('a',{href:'https://registry.opendata.aws/terrain-tiles/',target:'_blank',rel:'noopener'},'Altitudini · Terrain Tiles')),panelFooter());
@@ -418,7 +422,11 @@ worker.onmessage=(e:MessageEvent<{id:number;result?:Result;error?:string}>)=>{
       const height=bounds(result.parts).max[2];
       for(const key of ['cut1','cut2','cut3'])ranges.get(key)?.setRange(0,Math.max(1,Math.ceil(height)));
       changes.textContent=result.changes.map(z=>'Pausa a '+z.toFixed(1)+' mm').join(' · ');
-      filaments.textContent='Filamenti nel file: '+new Set(result.parts.map(part=>part.color)).size;
+      syncControls();
+      const sharesRoadColor=settings.colorMode==='ams4'&&settings.roadColor.toLowerCase()!==settings.groundColor.toLowerCase()&&
+        result.parts.some(part=>['roads','paths','rails','bridges','route'].includes(part.id)&&part.color===settings.groundColor);
+      filaments.textContent='Filamenti nel file: '+new Set(result.parts.map(part=>part.color.toLowerCase())).size+
+        (sharesRoadColor?' · Strade e terreno condividono il colore.':'');
       showModel();
       const c=result.counts;
       coverage.textContent=c.height+' volumi con altezza registrata · '+c.levels+' da numero di piani · '+c.estimate+' stimati'+(c.omitted?' · '+c.omitted+' sotto la soglia di stampa':'')+
