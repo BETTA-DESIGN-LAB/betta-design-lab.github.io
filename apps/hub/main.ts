@@ -40,12 +40,12 @@ const PHOTO_ALT:Record<string,string>={
  stamp:'Esempio illustrativo di timbro con manico arancione e piastra con foglia',
  'desk-organizer':'Esempio illustrativo di organizer con scomparti indipendenti',
  thermoform:'Esempio illustrativo di kit per termoformatura a forma di fantasma',
- 'city-map':'Render del plastico 3D di Firenze con il Duomo in rilievo',
+ 'city-map':'Anteprima illustrativa di Firenze con Duomo, cornice arancione e segnaposto a cuore',
  'image-svg':'Esempio illustrativo di disegno di foglie e decorazione stampata'
 };
-const product=(id:string,eager=false)=>!PHOTO_ALT[id]?(ART[id]??ART.stamp):'<img src="./home-products/'+id+(id==='bubble'?'.png':'.webp')+'" alt="'+PHOTO_ALT[id]+'" width="800" height="800" loading="'+(eager?'eager':'lazy')+'" decoding="async">';
+const product=(id:string,eager=false)=>!PHOTO_ALT[id]?(ART[id]??ART.stamp):'<img src="./home-products/'+(id==='city-map'?'city-map-heart.png':id==='bubble'?'bubble.png':id+'.webp')+'" alt="'+PHOTO_ALT[id]+'" width="800" height="800" loading="'+(eager?'eager':'lazy')+'" decoding="async">';
 initTheme();
-const order=['bubble','keychain','box','lamp','coaster','christmas','vase','keycap','stamp','desk-organizer','thermoform','image-svg'];
+const order=['bubble','keychain','box','lamp','coaster','christmas','vase','keycap','stamp','desk-organizer','thermoform','image-svg','city-map','emboss'];
 const entries=(registry.generators as Entry[]).filter(g=>g.status!=='planned').sort((x,y)=>order.indexOf(x.id)-order.indexOf(y.id));
 const planned=(registry.generators as Entry[]).filter(g=>g.status==='planned');
 const filters=el('div',{class:'hub-filters','aria-label':'Filtra i generatori'});
