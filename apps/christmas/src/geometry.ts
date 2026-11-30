@@ -2,7 +2,8 @@ import {thickenSvg} from '../../shared/svg-thickness.ts';
 import {Scope,toMeshData,type ManifoldToplevel,type CrossSection,type Manifold,type Part,type Vec2} from '@bdl/geometry';
 import type {SvgArtwork} from '../../coaster/src/svg.ts';
 import {sanitize,type Params} from './params.ts';
-export interface Design{text?:SvgArtwork;extra?:SvgArtwork}
+import {readSymbols} from './decorations.ts';
+export interface Design{text?:SvgArtwork;extra?:SvgArtwork;symbols?:{id:string;artwork:SvgArtwork}[]}
 /** Geometrie originali: ornamenti piatti e guscio ondulato in due metà. */
 export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=false):{parts:Part[];warnings:string[];adjustments:{x?:number;y?:number}}{
  const p=sanitize(input),s=new Scope(),parts:Part[]=[],warnings:string[]=[],adjustments:{x?:number;y?:number}={};
@@ -16,7 +17,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  const star=(r:number,n=5,inner=.46)=>polygon(Array.from({length:n*2},(_,i)=>{const a=Math.PI/2+i*Math.PI/n,k=i%2?r*inner:r;return [Math.cos(a)*k,Math.sin(a)*k] as Vec2;}));
  const flake=(r:number,w:number)=>{const arms:CrossSection[]=[];for(let i=0;i<6;i++){const a=i*Math.PI/3;const rot=(x:number,y:number):Vec2=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];arms.push(segment([0,0],rot(r,0),w));for(const at of [.48,.73])for(const sign of [-1,1])arms.push(segment(rot(r*at,0),rot(r*(at+.16),sign*r*.19),w));}return union(arms);};
  const fit=(a:SvgArtwork,w:number,h:number)=>{if(!a.shapes.length)throw new Error('SVG senza forme utilizzabili.');const c=union(a.shapes.map(v=>s.t(C.ofPolygons(v,'EvenOdd')))),b=c.bounds();const k=Math.min(w/(b.max[0]-b.min[0]),h/(b.max[1]-b.min[1]));return s.t(s.t(c.translate([-(b.max[0]+b.min[0])/2,-(b.max[1]+b.min[1])/2])).scale([k,k]));};
- const drawings:{shape:CrossSection;id:string;color:string}[]=[];
+ const drawings:{shape:CrossSection;id:string;color:string;name?:string}[]=[];
  if(p.text.trim()&&design.text){
  let text=s.t(fit(design.text,p.size*.8*p.scale/100,p.size*.25*p.scale/100).rotate(p.angle));
  // Sulla sfera il nome deve rimanere sulla superficie anteriore anche ingrandendolo.
@@ -28,6 +29,10 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  drawings.push({shape:s.t(text.translate([p.x,p.y])),id:'text',color:p.artColor});
  }
  if(design.extra)drawings.push({shape:s.t(s.t(thickenSvg(s,fit(design.extra,p.extraSize,p.extraSize),p.svgThicken).rotate(p.extraAngle)).translate([p.extraX,p.extraY])),id:'symbol',color:p.extraColor});
+ for(const [index,item] of readSymbols(p.symbols).entries()){
+  const artwork=design.symbols?.find(d=>d.id===item.id)?.artwork;if(!artwork)continue;
+  drawings.push({shape:s.t(s.t(thickenSvg(s,fit(artwork,item.size,item.size),item.thicken).rotate(item.angle)).translate([item.x,item.y])),id:'symbol-'+item.id,color:item.color,name:'Icona '+(index+1)+' · '+item.name});
+ }
  const append=(solid:Manifold,id:string,name:string,color:string)=>{for(const [i,component]of solid.decompose().map(a=>s.t(a)).entries())if(component.volume()>1e-5)parts.push({id:`${id}-${i}`,name:`${name}${i?' '+(i+1):''}`,color,mesh:toMeshData(component)});};
  if(p.model==='flat'){
  let outline:CrossSection;
@@ -73,14 +78,22 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  let base=outline;
  if(p.style==='outline'&&p.shape!=='snowflake')base=s.t(outline.subtract(s.t(outline.offset(-Math.max(2.5,p.size*.045),'Round',2,32))));
  if(p.style==='snow'&&p.shape!=='snowflake'){
- const cuts:CrossSection[]=[];for(const [x,y,k]of [[-.45,.38,.15],[.45,.38,.15],[-.48,-.4,.15],[.48,-.4,.15],[0,.64,.12],[0,-.66,.12]])cuts.push(s.t(flake(R*k,Math.max(.9,p.size*.014)).translate([R*x,R*y])));
- base=s.t(base.subtract(s.t(union(cuts).intersect(s.t(outline.offset(-3,'Round',2,32))))));
+ const cuts:CrossSection[]=[],safe=s.t(outline.offset(-3,'Round',2,32)),r=p.patternSize/2;
+ // The count controls density; clip every motif to the safe silhouette.
+ const cols=Math.ceil(Math.sqrt(p.patternCount)),rows=Math.ceil(p.patternCount/cols);
+ for(let i=0;i<p.patternCount;i++){
+  const row=Math.floor(i/cols),inRow=Math.min(cols,p.patternCount-row*cols),col=i%cols;
+  const x=inRow===1?0:(col/(inRow-1)-.5)*p.size*.72,y=rows===1?0:(.5-row/(rows-1))*p.size*.72;
+  const motif=p.pattern==='dots'?circle(r):p.pattern==='star'?star(r):flake(r,Math.max(.7,p.patternSize*.09));
+  cuts.push(s.t(motif.translate([x,y])));
+ }
+ base=s.t(base.subtract(s.t(union(cuts).intersect(safe))));
  }
  // Appoggi e collegamenti automatici per scritte/icone, anche sui modelli traforati.
  for(const d of drawings){const backing=s.t(d.shape.offset(1.4,'Round',2,32));base=s.t(base.add(backing));}
  let islands=base.decompose().map(a=>s.t(a));if(islands.length>1){let joined=islands[0];for(const island of islands.slice(1)){let a:Vec2=[0,0],b:Vec2=[0,0],distance=Infinity;for(const x of joined.toPolygons().flat())for(const y of island.toPolygons().flat()){const v=Math.hypot(x[0]-y[0],x[1]-y[1]);if(v<distance){distance=v;a=x;b=y;}}joined=s.t(s.t(joined.add(island)).add(segment(a,b,2.4)));}base=joined;}
  const top=base.toPolygons().flat().sort((a,b)=>b[1]-a[1])[0];if(p.shape==='bauble'&&Math.abs(top[0])<R*.2&&top[1]<R*1.2)top[0]=0;if(p.loop){const center:Vec2=[top[0],top[1]+p.hole/2];base=s.t(base.add(circle(p.hole/2+2,...center)));base=s.t(base.subtract(circle(p.hole/2,...center)));}
- let body=s.t(base.extrude(p.thickness));const solids:{solid:Manifold;id:string;color:string}[]=[];
+ let body=s.t(base.extrude(p.thickness));const solids:{solid:Manifold;id:string;color:string;name?:string}[]=[];
  for(const d of drawings){const z=p.mode==='relief'?p.thickness-(seated?.25:0):p.thickness-p.relief;const h=p.mode==='relief'?p.relief+(seated?.25:0):p.relief;const solid=s.t(s.t(d.shape.extrude(h)).translate([0,0,z]));if(p.mode!=='relief'||seated)body=s.t(body.subtract(solid));for(const old of solids)old.solid=s.t(old.solid.subtract(solid));if(p.mode!=='engrave')solids.push({...d,solid});}
  // Perni integrati sotto ciascun componente, solo dove resta materiale sufficiente.
  if(seated&&p.connection==='pins'){
@@ -97,7 +110,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
   }
   if(small)warnings.push('I dettagli troppo sottili usano una sede sagomata: non c’è spazio per un perno robusto.');
  }
- parts.push({id:'base',name:'Ornamento',color:p.baseColor,mesh:toMeshData(body)});for(const d of solids)append(d.solid,d.id,d.id==='text'?'Nome':'Simbolo',d.color);
+ parts.push({id:'base',name:'Ornamento',color:p.baseColor,mesh:toMeshData(body)});for(const d of solids)append(d.solid,d.id,d.name??(d.id==='text'?'Nome':'Simbolo'),d.color);
  }else{
  const amp=p.profile==='smooth'?0:Math.min(p.size*.02,p.wall*.8),twist=(p.profile==='spiral'?240:p.twist)*Math.PI/180;
  const wave=(radius:number)=>s.t(s.t(G.sphere(radius,Math.max(96,Math.min(128,p.ribs*6)))).warp(v=>{const z=v[2],t=Math.acos(Math.max(-1,Math.min(1,z/radius))),phi=Math.atan2(v[1],v[0]);const distance=Math.hypot(v[0],v[1]);if(distance>1e-6){const k=(distance+amp*Math.sin(t)*Math.cos(p.ribs*phi+twist*Math.cos(t)))/distance;v[0]*=k;v[1]*=k;}v[2]+=R-1;}));
@@ -110,7 +123,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  const female=s.t(s.t(s.t(edge.offset(p.clearance,'Round',2,64)).extrude(2.25)).translate([0,0,seam]));
  let lower=s.t(s.t(body.intersect(lowerClip)).add(male)),upper=s.t(s.t(body.intersect(upperClip)).subtract(female));
  if(p.loop){const loop=s.t(s.t(s.t(s.t(circle(p.hole/2+2).subtract(circle(p.hole/2))).extrude(4)).rotate([90,0,0])).translate([0,2,p.size-2+p.hole/2]));upper=s.t(upper.add(loop));}
- const additions:{solid:Manifold;id:string;color:string}[]=[];
+ const additions:{solid:Manifold;id:string;color:string;name?:string}[]=[];
  const centered=(solid:Manifold,factor:number)=>s.t(s.t(s.t(solid.translate([0,0,-(R-1)])).scale(factor)).translate([0,0,R-1]));
  const outside=centered(outer,1+p.relief/R),inside=centered(outer,1-(p.mode==='relief'?seated?.25:0:p.relief)/R);
  const surface0=s.t((p.mode==='relief'?outside:outer).subtract(inside));
@@ -120,7 +133,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  for(const d of drawings){const b=d.shape.bounds();if(Math.max(Math.abs(b.min[0]),Math.abs(b.max[0]))>R*.8||Math.max(Math.abs(b.min[1]),Math.abs(b.max[1]))>R*.75)throw new Error('Sulla pallina la decorazione deve restare nel fronte: riduci la misura o avvicinala al centro.');const prism=s.t(s.t(s.t(d.shape.extrude(p.size*2)).rotate([90,0,0])).translate([0,0,R-1]));const solid=s.t(prism.intersect(surface));if(solid.isEmpty())throw new Error('Decorazione fuori dalla pallina.');if(p.mode!=='relief'||seated){const cutShape=s.t(d.shape.offset(.04,'Round',2,32)),cutPrism=s.t(s.t(s.t(cutShape.extrude(p.size*2)).rotate([90,0,0])).translate([0,0,R-1]));const cutLayer=s.t(s.t(surface0.subtract(centered(outer,1-.32/R))).subtract(s.t(male.add(female))));const cut=s.t(cutPrism.intersect(cutLayer));lower=s.t(lower.subtract(cut));upper=s.t(upper.subtract(cut));}for(const old of additions)old.solid=s.t(old.solid.subtract(solid));if(p.mode!=='engrave')additions.push({...d,solid});}
  const clean=(m:Manifold)=>{const chunks=m.decompose().map(a=>s.t(a)).sort((a,b)=>b.volume()-a.volume());if(chunks.slice(1).some(c=>c.volume()>.01))throw new Error('Decorazione troppo vicina al bordo dell’incastro: spostala verso il centro.');return chunks[0];};lower=clean(lower);upper=clean(upper);
  parts.push({id:'lower',name:'Semisfera inferiore',color:p.baseColor,mesh:toMeshData(lower)},{id:'upper',name:'Semisfera superiore',color:p.baseColor,mesh:toMeshData(upper)});
- for(const d of additions){append(s.t(s.t(d.solid.intersect(lowerClip)).subtract(lower)),d.id+'-lower',d.id==='text'?'Nome inferiore':'Simbolo inferiore',d.color);append(s.t(s.t(d.solid.intersect(upperClip)).subtract(upper)),d.id+'-upper',d.id==='text'?'Nome superiore':'Simbolo superiore',d.color);}
+ for(const d of additions){append(s.t(s.t(d.solid.intersect(lowerClip)).subtract(lower)),d.id+'-lower',d.name?d.name+' inferiore':d.id==='text'?'Nome inferiore':'Simbolo inferiore',d.color);append(s.t(s.t(d.solid.intersect(upperClip)).subtract(upper)),d.id+'-upper',d.name?d.name+' superiore':d.id==='text'?'Nome superiore':'Simbolo superiore',d.color);}
  warnings.push('Pallina cava in due metà con incastro. Controlla i supporti nello slicer; prova l’incastro prima della stampa finale.');
  }
  return {parts,warnings,adjustments};

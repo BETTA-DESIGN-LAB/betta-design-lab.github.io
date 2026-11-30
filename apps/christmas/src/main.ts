@@ -13,6 +13,7 @@ import {arrange,currentPlacement,type Placements} from '../../box/src/placement.
 import type {Design} from './geometry.ts';
 import {DEFAULTS,sanitize,type Params} from './params.ts';
 import {capabilities,positionDraft,changeModel,type PositionDraft} from './interaction.ts';
+import {readSymbols,symbolForPart,type SymbolSettings} from './decorations.ts';
 const shell=appShell({title:'Natale',intro:'Piccole decorazioni, grandi ricordi. Crea palline e ornamenti da regalare.'});
 let state=sanitize(readHashState(DEFAULTS)),extra:SvgArtwork|undefined,parts:Part[]=[],mounted:Part[]=[],shown:Part[]=[],view='assembled',plate=0,plateSize=256,selected:string|null=null,pinned:Placements={},lastValid={...state};
 const drafts:Partial<Record<Params['model'],PositionDraft>>={},layouts:Partial<Record<Params['model'],Placements>>={};
@@ -21,19 +22,55 @@ let revision=0,busy=false,dragging=false,held:WorkerReply|undefined,queued:Build
 type BuildRequest={id:number;state:Params;design:Design};
 type WorkerReply={id:number;ok:boolean;parts:Part[];mounted:Part[];warnings:string[];connectionWarnings?:string[];adjustments?:{x?:number;y?:number};error?:string};
 const worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
-const viewer=createViewer(shell.stage,{smoothView:true,dragGroup:id=>view==='assembled'?(id.startsWith('text-')?'text-':id.startsWith('symbol-')?'symbol-':id):id,onDragState:active=>{dragging=active;if(!active&&held){const reply=held;held=undefined;receive(reply);}},fitPlate:()=>view!=='assembled',movePlane:()=>view==='assembled'&&state.model==='sphere'?'xz':'xy',canMovePart:id=>view!=='assembled'||id.startsWith('text-')||id.startsWith('symbol-'),onSelectPart:id=>{selected=id;refreshActions();},onMovePart:(id,dx,dy)=>{if(view==='assembled'){const symbol=id.startsWith('symbol-');state=sanitize({...state,[symbol?'extraX':'x']:state[symbol?'extraX':'x']+dx,[symbol?'extraY':'y']:state[symbol?'extraY':'y']+dy});revision++;clearTimeout(timer);rebuild();paint();}else{const source=mounted.find(p=>p.id===id),placed=shown.find(p=>p.id===id);if(source&&placed){const at=currentPlacement(placed,source,plate);pinned[id]={...at,x:at.x+dx,y:at.y+dy};display();}}}});
+const symbolAssets=new Map<string,SvgArtwork>(),iconCache=new Map<string,SvgArtwork>();let openedSymbol='';
+function artworkFor(item:SymbolSettings){const uploaded=symbolAssets.get(item.id);if(uploaded)return uploaded;const icon=KEY_ICONS.find(i=>i[0]===item.icon);if(!icon)return undefined;let artwork=iconCache.get(item.icon);if(!artwork){artwork=parseSvg(keyIconSvg(icon[3]).replace('currentColor','#000'),icon[1]);iconCache.set(item.icon,artwork);}return artwork;}
+function updateSymbol(id:string,patch:Partial<SymbolSettings>){set('symbols',JSON.stringify(readSymbols(state.symbols).map(item=>item.id===id?{...item,...patch}:item)));}
+function addSymbol(artwork:SvgArtwork,icon=''){
+ const items=readSymbols(state.symbols);if(items.length>=20){toast('Puoi inserire fino a 20 icone o SVG.');return;}
+ const id='icon-'+crypto.randomUUID().slice(0,16);symbolAssets.set(id,artwork);openedSymbol=id;
+ const size=Math.min(15,state.size*.18),step=size+2;
+ const candidates=Array.from({length:25},(_,i)=>({x:(i%5-2)*step,y:(2-Math.floor(i/5))*step})).sort((a,b)=>Math.hypot(a.x,a.y+state.size*.23)-Math.hypot(b.x,b.y+state.size*.23));
+ const at=candidates.find(at=>Math.abs(at.x)+size/2<state.size*.38&&Math.abs(at.y)+size/2<state.size*.35&&items.every(item=>Math.hypot(at.x-item.x,at.y-item.y)>(size+item.size)/2+1))??{x:0,y:-state.size*.23};
+ items.push({id,icon,name:artwork.name||'Simbolo',...at,size,angle:0,thicken:0,color:state.extraColor});
+ set('symbols',JSON.stringify(items));paint();
+}
+function duplicateSymbol(id:string){
+ const item=readSymbols(state.symbols).find(x=>x.id===id);if(!item)return;
+ const art=artworkFor(item);if(!art)return;
+ const before=new Set(readSymbols(state.symbols).map(x=>x.id));addSymbol(art,item.icon);
+ const added=readSymbols(state.symbols).find(x=>!before.has(x.id));
+ if(added){updateSymbol(added.id,{...item,id:added.id,x:Math.min(80,item.x+5),y:Math.min(80,item.y+5)});paint();}
+}
+const viewer=createViewer(shell.stage,{smoothView:true,dragGroup:id=>view==='assembled'?(id.startsWith('text-')?'text-':symbolForPart(state.symbols,id)?.id??(id.startsWith('symbol-')?'symbol-':id)):id,onDragState:active=>{dragging=active;if(!active&&held){const reply=held;held=undefined;receive(reply);}},fitPlate:()=>view!=='assembled',movePlane:()=>view==='assembled'&&state.model==='sphere'?'xz':'xy',canMovePart:id=>view!=='assembled'||id.startsWith('text-')||id.startsWith('symbol-'),onSelectPart:id=>{selected=id;refreshActions();},onMovePart:(id,dx,dy)=>{if(view==='assembled'){
+ const item=symbolForPart(state.symbols,id);
+ if(item){updateSymbol(item.id,{x:item.x+dx,y:item.y+dy});openedSymbol=item.id;clearTimeout(timer);rebuild();paint();return;}
+ const symbol=id.startsWith('symbol-');state=sanitize({...state,[symbol?'extraX':'x']:state[symbol?'extraX':'x']+dx,[symbol?'extraY':'y']:state[symbol?'extraY':'y']+dy});revision++;clearTimeout(timer);rebuild();paint();
+ }else{const source=mounted.find(p=>p.id===id),placed=shown.find(p=>p.id===id);if(source&&placed){const at=currentPlacement(placed,source,plate);pinned[id]={...at,x:at.x+dx,y:at.y+dy};display();}}}});
 const controls=el('div',{class:'bdl-christmas-controls'});shell.panel.append(controls,panelFooter());const exports:HTMLButtonElement[]=[];try{await document.fonts.load('120px Pacifico');}catch{/* carattere di sistema */}let timer:ReturnType<typeof setTimeout>;
 function set<K extends keyof Params>(k:K,v:Params[K]){state=sanitize({...state,[k]:v});revision++;exports.forEach(b=>b.disabled=true);clearTimeout(timer);timer=setTimeout(rebuild,state.model==='sphere'?140:80);}
 function range(key:keyof Params,label:string,min:number,max:number,step=1,unit='mm'){return slider({label,min,max,step,value:state[key] as number,unit,onInput:v=>set(key,v)}).root;}
-function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsElement>('details[open]')].map(d=>d.dataset.section));const scroll=shell.panel.scrollTop,active=document.activeElement as HTMLInputElement|null,label=active?.getAttribute('aria-label'),caret=active?.selectionStart;const c=capabilities(state,!!extra);controls.replaceChildren();controls.append(section('Il tuo ornamento',segmented({label:'Modello',value:state.model,options:[{value:'flat',label:'Ornamento piatto'},{value:'sphere',label:'Pallina sferica'}],onChange:v=>{drafts[state.model]=positionDraft(state);layouts[state.model]=pinned;state=changeModel(state,v as Params['model'],drafts[v as Params['model']]);pinned=layouts[state.model]??{};selected=null;revision++;clearTimeout(timer);rebuild();paint();}}).root));
- if(state.model==='flat'){const shapes=section('Forma',segmented({label:'Sagoma',value:state.shape,options:[{value:'bauble',label:'Pallina'},{value:'tree',label:'Alberello'},{value:'star',label:'Stella'},{value:'snowflake',label:'Fiocco di neve'},{value:'heart',label:'Cuore'},{value:'bell',label:'Campanella'},{value:'gingerbread',label:'Omino'}],onChange:v=>{set('shape',v);paint();}}).root,state.shape==='snowflake'?null:segmented({label:'Stile',value:state.style,options:[{value:'solid',label:'Pieno'},{value:'outline',label:'Cornice'},{value:'snow',label:'Traforato'}],onChange:v=>set('style',v)}).root);shapes.querySelector('[aria-label="Sagoma"]')?.parentElement?.classList.add('bdl-seg-wrap');controls.append(shapes);}
+function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsElement>('details[open]')].map(d=>d.dataset.section));const scroll=shell.panel.scrollTop,active=document.activeElement as HTMLInputElement|null,label=active?.getAttribute('aria-label'),caret=active?.selectionStart;const c=capabilities(state,!!extra||readSymbols(state.symbols).length>0);controls.replaceChildren();controls.append(section('Il tuo ornamento',segmented({label:'Modello',value:state.model,options:[{value:'flat',label:'Ornamento piatto'},{value:'sphere',label:'Pallina sferica'}],onChange:v=>{drafts[state.model]=positionDraft(state);layouts[state.model]=pinned;state=changeModel(state,v as Params['model'],drafts[v as Params['model']]);pinned=layouts[state.model]??{};selected=null;revision++;clearTimeout(timer);rebuild();paint();}}).root));
+ if(state.model==='flat'){const shapes=section('Forma',segmented({label:'Sagoma',value:state.shape,options:[{value:'bauble',label:'Pallina'},{value:'tree',label:'Alberello'},{value:'star',label:'Stella'},{value:'snowflake',label:'Fiocco di neve'},{value:'heart',label:'Cuore'},{value:'bell',label:'Campanella'},{value:'gingerbread',label:'Omino'}],onChange:v=>{set('shape',v);paint();}}).root,state.shape==='snowflake'?null:segmented({label:'Stile',value:state.style,options:[{value:'solid',label:'Pieno'},{value:'outline',label:'Cornice'},{value:'snow',label:'Traforato'}],onChange:v=>{set('style',v);paint();}}).root);shapes.querySelector('[aria-label="Sagoma"]')?.parentElement?.classList.add('bdl-seg-wrap');controls.append(shapes);}
  else controls.append(section('La tua pallina',segmented({label:'Superficie',value:state.profile,options:[{value:'smooth',label:'Liscia'},{value:'wave',label:'A onda'},{value:'spiral',label:'Spirale'}],onChange:v=>{set('profile',v);paint();}}).root,...(state.profile==='smooth'?[]:[range('ribs','Numero di coste',6,24,2,''),...(state.profile==='wave'?[range('twist','Torsione',0,300,10,'°')]:[])]),el('p',{class:'bdl-hint'},'Guscio cavo in due metà con incastro, senza viti. Il numero di coste resta automaticamente pari.')));
+ if(state.model==='flat'&&state.shape!=='snowflake'&&state.style==='snow')controls.append(section('Trama del traforo',
+  segmented({label:'Motivo del traforo',value:state.pattern,options:[{value:'snowflake',label:'Fiocchi'},{value:'star',label:'Stelle'},{value:'dots',label:'Pois'}],onChange:v=>set('pattern',v)}).root,
+  range('patternSize','Dimensione dei motivi',3,35,.5),range('patternCount','Quantità dei motivi',1,30,1,''),
+  el('p',{class:'bdl-hint'},'I motivi si distribuiscono sulla sagoma e si fermano prima del bordo. Scritta e icone mantengono il proprio appoggio.')));
  const name=el('input',{class:'bdl-text-input',type:'text',value:state.text,maxlength:32,'aria-label':'Nome o augurio',placeholder:'Nome, anno, augurio…',onInput:()=>{const before=!!state.text.trim();set('text',name.value);if(before!==!!state.text.trim())paint();}});
  const personal=section('Personalizza',el('div',{class:'bdl-row'},el('label',{},'Nome o augurio',name)),el('p',{class:'bdl-hint'},'Lascia vuoto per un ornamento senza scritte. Testo, SVG e icone possono stare insieme.'),c.text?segmented({label:'Carattere',value:state.font,options:[{value:'cursive',label:'Corsivo'},{value:'sans',label:'Moderno'},{value:'serif',label:'Classico'}],onChange:v=>set('font',v)}).root:null);
  if(c.text)personal.append(range('scale','Dimensione scritta',20,200,1,'%'));
  if(state.model==='flat'&&c.text)personal.append(toggle({label:'Scritta dentro la sagoma',value:state.containText,onChange:v=>set('containText',v)}).root,el('p',{class:'bdl-hint'},'Attivo: adatta tutta la scritta al bordo. Disattivo: puoi farla uscire dalla sagoma.'));
- const file=el('input',{type:'file',accept:'.svg,image/svg+xml','aria-label':'Aggiungi SVG',onChange:async()=>{try{const f=file.files?.[0];if(!f)return;if(f.size>10_000_000)throw new Error('SVG troppo grande: massimo 10 MB.');const next=parseSvg(await f.text(),f.name);extra=next;revision++;paint();rebuild();}catch(e){toast(String(e));}}});personal.append(file);
- const icons=el('div',{class:'bdl-key-icon-grid'});for(const icon of KEY_ICONS)icons.append(button({label:icon[1],icon:keyIconSvg(icon[3]),onClick:()=>{extra=parseSvg(keyIconSvg(icon[3]).replace('currentColor','#000'),icon[1]);revision++;paint();rebuild();}}));personal.append(el('details',{'data-section':'icons'},el('summary',{},'Scegli un’icona'),icons));
+ const file=el('input',{type:'file',accept:'.svg,image/svg+xml','aria-label':'Aggiungi SVG',onChange:async()=>{try{const f=file.files?.[0];if(!f)return;if(f.size>10_000_000)throw new Error('SVG troppo grande: massimo 10 MB.');addSymbol(parseSvg(await f.text(),f.name));}catch(e){toast(String(e));}finally{file.value='';}}});personal.append(file);
+ const icons=el('div',{class:'bdl-key-icon-grid'});for(const icon of KEY_ICONS)icons.append(button({label:icon[1],icon:keyIconSvg(icon[3]),onClick:()=>addSymbol(parseSvg(keyIconSvg(icon[3]).replace('currentColor','#000'),icon[1]),icon[0])}));personal.append(el('details',{'data-section':'icons'},el('summary',{},'Aggiungi un’icona'),icons));
+ readSymbols(state.symbols).forEach((item,index)=>{
+  const label='Icona '+(index+1),row=el('details',{'data-section':item.id},el('summary',{},label+' · '+item.name));
+  const control=(key:'size'|'x'|'y'|'angle'|'thicken',title:string,min:number,max:number,step=1,unit='mm')=>slider({label:label+': '+title,min,max,step,value:item[key],unit,onInput:v=>updateSymbol(item.id,{[key]:v})}).root;
+  row.append(control('size','dimensione',3,100,.5),control('x','destra / sinistra',-80,80,.5),control('y','alto / basso',-80,80,.5),control('angle','rotazione',-180,180,1,'°'),control('thicken','ispessimento tratti',0,2,.05));
+  if(c.colors)row.append(colorPicker({label:label+': colore',value:item.color,onChange:v=>updateSymbol(item.id,{color:v})}).root);
+  row.append(button({label:'Duplica '+label,onClick:()=>duplicateSymbol(item.id)}),button({label:'Rimuovi '+label,onClick:()=>{symbolAssets.delete(item.id);set('symbols',JSON.stringify(readSymbols(state.symbols).filter(x=>x.id!==item.id)));paint();}}));
+  if(!artworkFor(item))row.append(el('p',{class:'bdl-hint'},'Ricarica questo SVG: il link conserva le sue impostazioni, ma il file rimane nella sessione.'));
+  personal.append(row);
+ });
  if(extra)personal.append(el('p',{},extra.name??'Simbolo'),button({label:'Rimuovi simbolo',onClick:()=>{extra=undefined;revision++;paint();rebuild();}}));personal.append(el('p',{class:'bdl-hint'},state.model==='flat'?'Trascina scritte e simboli nella vista dall’alto.':'Trascina scritte e simboli nella vista frontale. Le scritte seguono la superficie della pallina.'));controls.append(personal);
  const dimensions=section('Dimensioni',range('size','Dimensione',35,160),state.model==='flat'?range('thickness','Spessore',2,6,.2):range('wall','Parete',1.2,3,.2),toggle({label:'Anello per appendere',value:state.loop,onChange:v=>{set('loop',v);paint();}}).root,state.loop?range('hole','Foro del filo',2,7,.5):null);controls.append(dimensions);
  const details=el('details',{'data-section':'advanced'},el('summary',{},'Personalizzazione avanzata'));
@@ -43,7 +80,8 @@ function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsEle
  if(state.model==='sphere')details.append(range('clearance','Gioco dell’incastro',.05,.3,.05));if(c.decoration||state.model==='sphere')controls.append(details);
  if(view==='separate'&&(state.model==='sphere'||c.decoration&&state.mode!=='engrave'))controls.append(section('Collegamento',segmented({label:'Collegamento',value:state.model==='sphere'?(state.connection==='rim'?'rim':'auto'):(state.connection==='rim'?'auto':state.connection),options:state.model==='sphere'?[{value:'auto',label:'Automatico'},{value:'rim',label:'Incastro continuo'}]:[{value:'auto',label:'Automatico'},{value:'seat',label:'Sedi sagomate'},{value:'pins',label:'Perni'}],onChange:v=>{set('connection',v);paint();}}).root,el('p',{class:'bdl-hint'},state.model==='sphere'?'Le due metà ricevono un incastro continuo lungo il bordo. I piccoli dettagli usano sedi sagomate.':'Sedi e perni sono integrati nei pezzi, nella posizione del testo o del simbolo. I dettagli sottili ricevono una sede sagomata.'),state.connection==='pins'&&state.model==='flat'?range('clearance','Gioco dei perni',.05,.3,.05):null));
  controls.append(section('Colori',colorPicker({label:'Ornamento',value:state.baseColor,onChange:v=>set('baseColor',v)}).root,c.text&&c.colors?colorPicker({label:'Scritta',value:state.artColor,onChange:v=>set('artColor',v)}).root:null,extra&&c.colors?colorPicker({label:'Simbolo',value:state.extraColor,onChange:v=>set('extraColor',v)}).root:null),section('Piatto di stampa',segmented({value:String(plateSize),options:[{value:'180',label:'180 mm'},{value:'220',label:'220 mm'},{value:'256',label:'256 mm'}],onChange:v=>{plateSize=Number(v);pinned={};display();}}).root,el('p',{class:'bdl-hint'},'Pezzi separabili con sedi di montaggio. Trascinali sul piatto; quando non entrano, vengono aggiunti altri piatti. Testo, simboli e impostazioni restano memorizzati quando cambi modello. Gli SVG restano in questa sessione.')));
- for(const d of controls.querySelectorAll<HTMLDetailsElement>('details'))d.open=open.has(d.dataset.section);
+ for(const d of controls.querySelectorAll<HTMLDetailsElement>('details'))d.open=open.has(d.dataset.section)||d.dataset.section===openedSymbol;
+ openedSymbol='';
  if(label&&active?.tagName==='INPUT'){const replacement=[...controls.querySelectorAll<HTMLInputElement>('input')].find(i=>i.getAttribute('aria-label')===label);replacement?.focus({preventScroll:true});if(replacement?.type==='text'&&caret!==null&&caret!==undefined)replacement.setSelectionRange(caret,caret);}
  shell.panel.scrollTop=scroll;
 
@@ -63,7 +101,8 @@ function send(request:BuildRequest){busy=true;worker.postMessage(request);}
 function rebuild(){
  exports.forEach(b=>b.disabled=true);shell.stage.setAttribute('aria-busy','true');shell.setStatus('La tua creazione prende forma…','busy');
  try{if(state.text.trim()&&(cachedText!==state.text||cachedFont!==state.font)){cachedArtwork=lettering(state.text,state.font);cachedText=state.text;cachedFont=state.font;}
- const request={id:revision,state:{...state},design:{text:state.text.trim()?cachedArtwork:undefined,extra}};
+ const symbols=readSymbols(state.symbols).flatMap(item=>{const artwork=artworkFor(item);return artwork?[{id:item.id,artwork}]:[];});
+ const request={id:revision,state:{...state},design:{text:state.text.trim()?cachedArtwork:undefined,extra,symbols}};
  if(busy)queued=request;else send(request);
  }catch(e){shell.stage.setAttribute('aria-busy','false');shell.setStatus(e instanceof Error?e.message:String(e),'warn');}
 }
@@ -79,7 +118,7 @@ function receive(reply:WorkerReply){
 }
 worker.onmessage=(event:MessageEvent<WorkerReply>)=>{busy=false;receive(event.data);if(queued){const latest=queued;queued=undefined;if(latest.id===revision)send(latest);}};
 worker.onerror=()=>{busy=false;queued=undefined;exports.forEach(b=>b.disabled=true);shell.stage.setAttribute('aria-busy','false');shell.setStatus('Anteprima non disponibile. Ricarica la pagina: il link conserva l’ultima configurazione valida.','warn');};
-await receiveSvg(async file=>{extra=parseSvg(await file.text(),file.name);revision++;});
+await receiveSvg(async file=>{addSymbol(parseSvg(await file.text(),file.name));});
 plateTools.hidden=true;viewSwitch.hidden=true;refreshActions();paint();rebuild();
 
 onPrinterChange(()=>{display(true);});
