@@ -2,7 +2,9 @@
 
 Geometrie originali Betta Design Lab: sette sagome piatte (pallina, alberello, stella, fiocco di neve, cuore, campanella e omino) e pallina cava liscia, ondulata o a spirale in due semisfere.
 
-Testo vuoto rimuove la scritta. “Scritta dentro la sagoma” adatta il nome intero al contorno; disattivandolo, il nome può uscire dalla sagoma. Nei fiocchi di neve il limite è l’inviluppo delle punte. Testo e un SVG o un'icona si possono combinare e trascinare nella vista di personalizzazione. Gli SVG rimangono nella sessione e non sono codificati nel link.
+Testo vuoto rimuove la scritta. “Scritta dentro la sagoma” adatta il nome intero al contorno; disattivandolo, il nome può uscire dalla sagoma. Nei fiocchi di neve il limite è l’inviluppo delle punte. Testo e fino a venti SVG/icone si possono combinare e trascinare indipendentemente nella vista di personalizzazione. Ogni icona ha dimensione, posizione, rotazione, colore e ispessimento propri; si può duplicare o rimuovere. Le icone della libreria e i loro parametri restano nel link. I file SVG caricati rimangono nella sessione; il link ne conserva soltanto le impostazioni.
+
+Lo stile iniziale è Pieno. Il Traforato è facoltativo e mostra i controlli del motivo (fiocchi, stelle o pois), della dimensione in millimetri e della quantità. I motivi sono ritagliati sul contorno interno lasciando un bordo minimo; testi e icone mantengono gli appoggi necessari. Le opzioni della trama restano memorizzate quando si passa a Pieno o Cornice.
 
 La vista compatta mostra l'oggetto montato. La vista sul piatto separa i pezzi e consente di spostarli; l'esportazione ZIP contiene un 3MF per piatto. Le decorazioni separate hanno una sede di 0,25 mm nella base. Le incisioni sferiche vengono limitate automaticamente per conservare il guscio e l'incastro.
 
