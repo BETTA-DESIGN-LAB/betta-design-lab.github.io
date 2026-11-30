@@ -55,7 +55,8 @@ function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsEle
  if(state.model==='flat'&&state.shape!=='snowflake'&&state.style==='snow')controls.append(section('Trama del traforo',
   segmented({label:'Motivo del traforo',value:state.pattern,options:[{value:'snowflake',label:'Fiocchi'},{value:'star',label:'Stelle'},{value:'dots',label:'Pois'}],onChange:v=>set('pattern',v)}).root,
   range('patternSize','Dimensione dei motivi',3,35,.5),range('patternCount','Quantità dei motivi',1,30,1,''),
-  el('p',{class:'bdl-hint'},'I motivi si distribuiscono sulla sagoma e si fermano prima del bordo. Scritta e icone mantengono il proprio appoggio.')));
+  button({label:'Cambia disposizione',onClick:()=>set('patternSeed',state.patternSeed%1000000+1)}),
+  el('p',{class:'bdl-hint'},'Distribuzione naturale su tutta la sagoma, senza file regolari. Cambia disposizione per provare un’altra composizione. Il bordo, la scritta e le icone mantengono il proprio appoggio.')));
  const name=el('input',{class:'bdl-text-input',type:'text',value:state.text,maxlength:32,'aria-label':'Nome o augurio',placeholder:'Nome, anno, augurio…',onInput:()=>{const before=!!state.text.trim();set('text',name.value);if(before!==!!state.text.trim())paint();}});
  const personal=section('Personalizza',el('div',{class:'bdl-row'},el('label',{},'Nome o augurio',name)),el('p',{class:'bdl-hint'},'Lascia vuoto per un ornamento senza scritte. Testo, SVG e icone possono stare insieme.'),c.text?segmented({label:'Carattere',value:state.font,options:[{value:'cursive',label:'Corsivo'},{value:'sans',label:'Moderno'},{value:'serif',label:'Classico'}],onChange:v=>set('font',v)}).root:null);
  if(c.text)personal.append(range('scale','Dimensione scritta',20,200,1,'%'));

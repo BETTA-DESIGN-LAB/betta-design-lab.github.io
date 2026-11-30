@@ -3,6 +3,7 @@ import {Scope,toMeshData,type ManifoldToplevel,type CrossSection,type Manifold,t
 import type {SvgArtwork} from '../../coaster/src/svg.ts';
 import {sanitize,type Params} from './params.ts';
 import {readSymbols} from './decorations.ts';
+import {organicPattern} from './pattern.ts';
 export interface Design{text?:SvgArtwork;extra?:SvgArtwork;symbols?:{id:string;artwork:SvgArtwork}[]}
 /** Geometrie originali: ornamenti piatti e guscio ondulato in due metà. */
 export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=false):{parts:Part[];warnings:string[];adjustments:{x?:number;y?:number}}{
@@ -79,13 +80,11 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  if(p.style==='outline'&&p.shape!=='snowflake')base=s.t(outline.subtract(s.t(outline.offset(-Math.max(2.5,p.size*.045),'Round',2,32))));
  if(p.style==='snow'&&p.shape!=='snowflake'){
  const cuts:CrossSection[]=[],safe=s.t(outline.offset(-3,'Round',2,32)),r=p.patternSize/2;
- // The count controls density; clip every motif to the safe silhouette.
- const cols=Math.ceil(Math.sqrt(p.patternCount)),rows=Math.ceil(p.patternCount/cols);
- for(let i=0;i<p.patternCount;i++){
-  const row=Math.floor(i/cols),inRow=Math.min(cols,p.patternCount-row*cols),col=i%cols;
-  const x=inRow===1?0:(col/(inRow-1)-.5)*p.size*.72,y=rows===1?0:(.5-row/(rows-1))*p.size*.72;
+ // Sample the real silhouette so narrow arms, branches and curved edges
+ // participate too. Rotate each motif independently; never align in rows.
+ for(const {point,angle,scale} of organicPattern(safe.toPolygons(),p.patternCount,p.patternSeed)){
   const motif=p.pattern==='dots'?circle(r):p.pattern==='star'?star(r):flake(r,Math.max(.7,p.patternSize*.09));
-  cuts.push(s.t(motif.translate([x,y])));
+  cuts.push(s.t(s.t(s.t(motif.scale([scale,scale])).rotate(angle)).translate(point)));
  }
  base=s.t(base.subtract(s.t(union(cuts).intersect(safe))));
  }
