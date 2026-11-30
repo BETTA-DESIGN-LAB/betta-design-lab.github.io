@@ -1,3 +1,4 @@
+import './test-christmas-decorations.ts';
 import './test-christmas-fit.ts';
 import './test-bubble.ts';
 import './test-city-map.ts';
