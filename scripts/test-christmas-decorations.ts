@@ -9,6 +9,9 @@ import type {SvgArtwork} from '../apps/coaster/src/svg.ts';
 import {to3MF,toSTL} from '@bdl/export';
 import {unzipSync,strFromU8} from 'fflate';
 const M=await loadManifold();
+const phrase='Buon Natale\r\ncon affetto\rgy';
+assert.equal(sanitize({...DEFAULTS,text:phrase}).text,'Buon Natale\ncon affetto\ngy');
+assert.equal(sanitize({...DEFAULTS,text:'Una frase più lunga di trentadue caratteri\nsu due righe'}).text.split('\n').length,2);
 const rectangle:[number,number][][]=[[[0,0],[100,0],[100,80],[0,80]]];
 const scattered=organicPattern(rectangle,30,1);
 assert.equal(scattered.length,30);
@@ -24,7 +27,7 @@ for(const p of organicPattern(concave,30,7))assert(p.point[0]<=20||p.point[1]<=2
 const holed=[...rectangle,[[30,30],[70,30],[70,60],[30,60]] as [number,number][]];
 for(const p of organicPattern(holed,30,7))assert(!(p.point[0]>30&&p.point[0]<70&&p.point[1]>30&&p.point[1]<60),'Do not place motifs inside existing holes');
 const square:SvgArtwork={name:'Quadrato',shapes:[[[[-1,-1],[1,-1],[1,1],[-1,1]]]]};
-const item=(id:string,x:number,color:string):SymbolSettings=>({id,icon:'star',name:'Stella',x,y:0,size:8,angle:0,thicken:0,color});
+const item=(id:string,x:number,color:string):SymbolSettings=>({id,icon:'star',name:'Stella',x,y:0,size:8,angle:0,thicken:0,color,filled:false});
 const items=[item('icon-one',-12,'#ff0000'),item('icon-two',12,'#0000ff')];
 const design={symbols:items.map(i=>({id:i.id,artwork:square}))};
 function solid(part:Part){const mesh=new M.Mesh({numProp:3,vertProperties:part.mesh.positions,triVerts:part.mesh.indices});mesh.merge();return new M.Manifold(mesh);}
@@ -37,6 +40,9 @@ const encoded=JSON.stringify(items);
 assert.equal(symbolForPart(encoded,'symbol-icon-one-0')?.id,'icon-one');
 assert.equal(symbolForPart(encoded,'symbol-icon-two-upper-0')?.id,'icon-two');
 assert.deepEqual(readSymbols(sanitize({...DEFAULTS,symbols:encoded}).symbols),items);
+assert.equal(readSymbols(JSON.stringify([{...items[0],filled:true}]))[0].filled,true,'Full icon style must survive a shared link');
+const legacy={...items[0]} as Partial<SymbolSettings>;delete legacy.filled;
+assert.equal(readSymbols(JSON.stringify([legacy]))[0].filled,false,'Existing links must keep their outline');
 const first=build(M,{...DEFAULTS,text:'',loop:false,symbols:encoded},design);
 assert(first.parts.some(p=>p.name==='Icona 1 · Stella'));
 assert(first.parts.some(p=>p.name==='Icona 2 · Stella'));
