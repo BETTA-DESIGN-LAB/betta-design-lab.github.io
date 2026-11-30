@@ -7,7 +7,7 @@ import {toSTL,to3MF,download,slug} from '@bdl/export';
 import {zipSync} from 'fflate';
 import {appShell,section,slider,colorPicker,button,iconButton,panelFooter,readHashState,writeHashState,ICONS,el,segmented,toast,toggle} from '@bdl/ui-kit';
 import {parseSvg,type SvgArtwork} from '../../coaster/src/svg.ts';
-import {lettering} from '../../keychain/src/artwork.ts';
+import {christmasLettering} from './lettering.ts';
 import {KEY_ICONS,keyIconSvg} from '../../keycap/src/icons.ts';
 import {arrange,currentPlacement,type Placements} from '../../box/src/placement.ts';
 import type {Design} from './geometry.ts';
@@ -23,7 +23,14 @@ type BuildRequest={id:number;state:Params;design:Design};
 type WorkerReply={id:number;ok:boolean;parts:Part[];mounted:Part[];warnings:string[];connectionWarnings?:string[];adjustments?:{x?:number;y?:number};error?:string};
 const worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
 const symbolAssets=new Map<string,SvgArtwork>(),iconCache=new Map<string,SvgArtwork>();let openedSymbol='';
-function artworkFor(item:SymbolSettings){const uploaded=symbolAssets.get(item.id);if(uploaded)return uploaded;const icon=KEY_ICONS.find(i=>i[0]===item.icon);if(!icon)return undefined;let artwork=iconCache.get(item.icon);if(!artwork){artwork=parseSvg(keyIconSvg(icon[3]).replace('currentColor','#000'),icon[1]);iconCache.set(item.icon,artwork);}return artwork;}
+function artworkFor(item:SymbolSettings){
+ if(!item.icon)return symbolAssets.get(item.id);
+ const icon=KEY_ICONS.find(i=>i[0]===item.icon);if(!icon)return undefined;
+ const filled=item.filled&&/[zZ]/.test(icon[3]),key=item.icon+':'+filled;
+ let artwork=iconCache.get(key);
+ if(!artwork){let svg=keyIconSvg(icon[3]);if(filled)svg=svg.replace('fill="none"','fill="#000" fill-rule="evenodd"');artwork=parseSvg(svg.replaceAll('currentColor','#000'),icon[1]);iconCache.set(key,artwork);}
+ return artwork;
+}
 function updateSymbol(id:string,patch:Partial<SymbolSettings>){set('symbols',JSON.stringify(readSymbols(state.symbols).map(item=>item.id===id?{...item,...patch}:item)));}
 function addSymbol(artwork:SvgArtwork,icon=''){
  const items=readSymbols(state.symbols);if(items.length>=20){toast('Puoi inserire fino a 20 icone o SVG.');return;}
@@ -31,7 +38,7 @@ function addSymbol(artwork:SvgArtwork,icon=''){
  const size=Math.min(15,state.size*.18),step=size+2;
  const candidates=Array.from({length:25},(_,i)=>({x:(i%5-2)*step,y:(2-Math.floor(i/5))*step})).sort((a,b)=>Math.hypot(a.x,a.y+state.size*.23)-Math.hypot(b.x,b.y+state.size*.23));
  const at=candidates.find(at=>Math.abs(at.x)+size/2<state.size*.38&&Math.abs(at.y)+size/2<state.size*.35&&items.every(item=>Math.hypot(at.x-item.x,at.y-item.y)>(size+item.size)/2+1))??{x:0,y:-state.size*.23};
- items.push({id,icon,name:artwork.name||'Simbolo',...at,size,angle:0,thicken:0,color:state.extraColor});
+ items.push({id,icon,filled:!!icon&&/[zZ]/.test(KEY_ICONS.find(i=>i[0]===icon)?.[3]??''),name:artwork.name||'Simbolo',...at,size,angle:0,thicken:0,color:state.extraColor});
  set('symbols',JSON.stringify(items));paint();
 }
 function duplicateSymbol(id:string){
@@ -57,14 +64,17 @@ function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsEle
   range('patternSize','Dimensione dei motivi',3,35,.5),range('patternCount','Quantità dei motivi',1,30,1,''),
   button({label:'Cambia disposizione',onClick:()=>set('patternSeed',state.patternSeed%1000000+1)}),
   el('p',{class:'bdl-hint'},'Distribuzione naturale su tutta la sagoma, senza file regolari. Cambia disposizione per provare un’altra composizione. Il bordo, la scritta e le icone mantengono il proprio appoggio.')));
- const name=el('input',{class:'bdl-text-input',type:'text',value:state.text,maxlength:32,'aria-label':'Nome o augurio',placeholder:'Nome, anno, augurio…',onInput:()=>{const before=!!state.text.trim();set('text',name.value);if(before!==!!state.text.trim())paint();}});
- const personal=section('Personalizza',el('div',{class:'bdl-row'},el('label',{},'Nome o augurio',name)),el('p',{class:'bdl-hint'},'Lascia vuoto per un ornamento senza scritte. Testo, SVG e icone possono stare insieme.'),c.text?segmented({label:'Carattere',value:state.font,options:[{value:'cursive',label:'Corsivo'},{value:'sans',label:'Moderno'},{value:'serif',label:'Classico'}],onChange:v=>set('font',v)}).root:null);
+ const name=el('textarea',{class:'bdl-text-input',rows:3,maxlength:160,'aria-label':'Nome o augurio',placeholder:'Buon Natale\ncon affetto',onInput:()=>{const before=!!state.text.trim();set('text',name.value);if(before!==!!state.text.trim())paint();}});
+ name.value=state.text;
+ const personal=section('Personalizza',el('div',{class:'bdl-row'},el('label',{},'Nome o augurio',name)),el('p',{class:'bdl-hint'},'Premi Invio per andare a capo. Lascia vuoto per un ornamento senza scritte. Testo, SVG e icone possono stare insieme.'),c.text?segmented({label:'Carattere',value:state.font,options:[{value:'cursive',label:'Corsivo'},{value:'sans',label:'Moderno'},{value:'serif',label:'Classico'}],onChange:v=>set('font',v)}).root:null);
  if(c.text)personal.append(range('scale','Dimensione scritta',20,200,1,'%'));
  if(state.model==='flat'&&c.text)personal.append(toggle({label:'Scritta dentro la sagoma',value:state.containText,onChange:v=>set('containText',v)}).root,el('p',{class:'bdl-hint'},'Attivo: adatta tutta la scritta al bordo. Disattivo: puoi farla uscire dalla sagoma.'));
  const file=el('input',{type:'file',accept:'.svg,image/svg+xml','aria-label':'Aggiungi SVG',onChange:async()=>{try{const f=file.files?.[0];if(!f)return;if(f.size>10_000_000)throw new Error('SVG troppo grande: massimo 10 MB.');addSymbol(parseSvg(await f.text(),f.name));}catch(e){toast(String(e));}finally{file.value='';}}});personal.append(file);
  const icons=el('div',{class:'bdl-key-icon-grid'});for(const icon of KEY_ICONS)icons.append(button({label:icon[1],icon:keyIconSvg(icon[3]),onClick:()=>addSymbol(parseSvg(keyIconSvg(icon[3]).replace('currentColor','#000'),icon[1]),icon[0])}));personal.append(el('details',{'data-section':'icons'},el('summary',{},'Aggiungi un’icona'),icons));
  readSymbols(state.symbols).forEach((item,index)=>{
   const label='Icona '+(index+1),row=el('details',{'data-section':item.id},el('summary',{},label+' · '+item.name));
+  const libraryIcon=KEY_ICONS.find(i=>i[0]===item.icon);
+  if(libraryIcon&&/[zZ]/.test(libraryIcon[3]))row.append(segmented({label:label+': stile',value:item.filled?'solid':'outline',options:[{value:'solid',label:'Piena'},{value:'outline',label:'Contorno'}],onChange:v=>{updateSymbol(item.id,{filled:v==='solid'});paint();}}).root);
   const control=(key:'size'|'x'|'y'|'angle'|'thicken',title:string,min:number,max:number,step=1,unit='mm')=>slider({label:label+': '+title,min,max,step,value:item[key],unit,onInput:v=>updateSymbol(item.id,{[key]:v})}).root;
   row.append(control('size','dimensione',3,100,.5),control('x','destra / sinistra',-80,80,.5),control('y','alto / basso',-80,80,.5),control('angle','rotazione',-180,180,1,'°'),control('thicken','ispessimento tratti',0,2,.05));
   if(c.colors)row.append(colorPicker({label:label+': colore',value:item.color,onChange:v=>updateSymbol(item.id,{color:v})}).root);
@@ -83,7 +93,7 @@ function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsEle
  controls.append(section('Colori',colorPicker({label:'Ornamento',value:state.baseColor,onChange:v=>set('baseColor',v)}).root,c.text&&c.colors?colorPicker({label:'Scritta',value:state.artColor,onChange:v=>set('artColor',v)}).root:null,extra&&c.colors?colorPicker({label:'Simbolo',value:state.extraColor,onChange:v=>set('extraColor',v)}).root:null),section('Piatto di stampa',segmented({value:String(plateSize),options:[{value:'180',label:'180 mm'},{value:'220',label:'220 mm'},{value:'256',label:'256 mm'}],onChange:v=>{plateSize=Number(v);pinned={};display();}}).root,el('p',{class:'bdl-hint'},'Pezzi separabili con sedi di montaggio. Trascinali sul piatto; quando non entrano, vengono aggiunti altri piatti. Testo, simboli e impostazioni restano memorizzati quando cambi modello. Gli SVG restano in questa sessione.')));
  for(const d of controls.querySelectorAll<HTMLDetailsElement>('details'))d.open=open.has(d.dataset.section)||d.dataset.section===openedSymbol;
  openedSymbol='';
- if(label&&active?.tagName==='INPUT'){const replacement=[...controls.querySelectorAll<HTMLInputElement>('input')].find(i=>i.getAttribute('aria-label')===label);replacement?.focus({preventScroll:true});if(replacement?.type==='text'&&caret!==null&&caret!==undefined)replacement.setSelectionRange(caret,caret);}
+ if(label&&(active?.tagName==='INPUT'||active?.tagName==='TEXTAREA')){const replacement=[...controls.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('input,textarea')].find(i=>i.getAttribute('aria-label')===label);replacement?.focus({preventScroll:true});if((replacement?.type==='text'||replacement?.tagName==='TEXTAREA')&&caret!==null&&caret!==undefined)replacement.setSelectionRange(caret,caret);}
  shell.panel.scrollTop=scroll;
 
 }
@@ -101,7 +111,7 @@ let cachedText='',cachedFont='',cachedArtwork:SvgArtwork|undefined;
 function send(request:BuildRequest){busy=true;worker.postMessage(request);}
 function rebuild(){
  exports.forEach(b=>b.disabled=true);shell.stage.setAttribute('aria-busy','true');shell.setStatus('La tua creazione prende forma…','busy');
- try{if(state.text.trim()&&(cachedText!==state.text||cachedFont!==state.font)){cachedArtwork=lettering(state.text,state.font);cachedText=state.text;cachedFont=state.font;}
+ try{if(state.text.trim()&&(cachedText!==state.text||cachedFont!==state.font)){cachedArtwork=christmasLettering(state.text,state.font);cachedText=state.text;cachedFont=state.font;}
  const symbols=readSymbols(state.symbols).flatMap(item=>{const artwork=artworkFor(item);return artwork?[{id:item.id,artwork}]:[];});
  const request={id:revision,state:{...state},design:{text:state.text.trim()?cachedArtwork:undefined,extra,symbols}};
  if(busy)queued=request;else send(request);

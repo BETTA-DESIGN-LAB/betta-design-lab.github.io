@@ -20,7 +20,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  const fit=(a:SvgArtwork,w:number,h:number)=>{if(!a.shapes.length)throw new Error('SVG senza forme utilizzabili.');const c=union(a.shapes.map(v=>s.t(C.ofPolygons(v,'EvenOdd')))),b=c.bounds();const k=Math.min(w/(b.max[0]-b.min[0]),h/(b.max[1]-b.min[1]));return s.t(s.t(c.translate([-(b.max[0]+b.min[0])/2,-(b.max[1]+b.min[1])/2])).scale([k,k]));};
  const drawings:{shape:CrossSection;id:string;color:string;name?:string}[]=[];
  if(p.text.trim()&&design.text){
- let text=s.t(fit(design.text,p.size*.8*p.scale/100,p.size*.25*p.scale/100).rotate(p.angle));
+ let text=s.t(fit(design.text,p.size*.8*p.scale/100,p.size*Math.min(.7,.25*Math.max(1,p.text.split('\n').length))*p.scale/100).rotate(p.angle));
  // Sulla sfera il nome deve rimanere sulla superficie anteriore anche ingrandendolo.
  if(p.model==='sphere'){
  const b=text.bounds(),maxX=Math.max(Math.abs(b.min[0]),Math.abs(b.max[0])),maxY=Math.max(Math.abs(b.min[1]),Math.abs(b.max[1]));
