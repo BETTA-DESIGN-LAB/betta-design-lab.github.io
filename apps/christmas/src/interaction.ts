@@ -3,7 +3,7 @@ import {readSymbols} from './decorations.ts';
 /** I controlli dipendono da ciò che produce davvero la configurazione. */
 export function capabilities(p:Params,hasSymbol:boolean){
  const text=!!p.text.trim(),decoration=text||hasSymbol;
- return {text,decoration,style:p.model==='flat'&&p.shape!=='snowflake',ribs:p.model==='sphere'&&p.profile!=='smooth',twist:p.model==='sphere'&&p.profile==='wave',hole:p.loop,colors:p.mode!=='engrave',depth:decoration&&(p.model==='flat'||p.mode==='relief')};
+ return {text,decoration,style:p.model==='flat'&&p.shape!=='snowflake',ribs:p.model==='sphere'&&p.profile!=='smooth',twist:p.model==='sphere'&&p.profile==='wave',hole:p.loop,colors:p.mode!=='engrave',depth:decoration&&(p.model!=='sphere'||p.mode==='relief')};
 }
 const POSITION_KEYS=['x','y','angle','scale','extraX','extraY','extraSize','extraAngle','relief','symbols'] as const;
 export type PositionDraft=Pick<Params,typeof POSITION_KEYS[number]>;

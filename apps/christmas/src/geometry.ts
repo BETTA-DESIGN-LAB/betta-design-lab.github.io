@@ -1,3 +1,4 @@
+import {buildTree} from './tree.ts';
 import {thickenSvg} from '../../shared/svg-thickness.ts';
 import {Scope,toMeshData,type ManifoldToplevel,type CrossSection,type Manifold,type Part,type Vec2} from '@bdl/geometry';
 import type {SvgArtwork} from '../../coaster/src/svg.ts';
@@ -7,6 +8,7 @@ import {organicPattern} from './pattern.ts';
 export interface Design{text?:SvgArtwork;extra?:SvgArtwork;symbols?:{id:string;artwork:SvgArtwork}[]}
 /** Geometrie originali: ornamenti piatti e guscio ondulato in due metà. */
 export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=false):{parts:Part[];warnings:string[];adjustments:{x?:number;y?:number}}{
+ if(input.model==='tree3d')return buildTree(M,sanitize(input),design,seated);
  const p=sanitize(input),s=new Scope(),parts:Part[]=[],warnings:string[]=[],adjustments:{x?:number;y?:number}={};
  try{
  const C=M.CrossSection,G=M.Manifold,R=p.size/2;
@@ -139,4 +141,12 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  }finally{s.free();}
 }
 /** Le semisfere si stampano con il bordo di unione sul piatto. */
-export function printParts(parts:readonly Part[]):Part[]{return parts.map(part=>{if(part.id!=='lower')return part;const positions=new Float32Array(part.mesh.positions);for(let i=0;i<positions.length;i+=3){positions[i+1]=-positions[i+1];positions[i+2]=-positions[i+2];}return {...part,mesh:{positions,indices:part.mesh.indices}};});}
+export function printParts(parts:readonly Part[]):Part[]{const tree=parts.some(p=>p.id==='tree-0');return parts.map(part=>{
+ if(tree){
+  const positions=new Float32Array(part.mesh.positions);let min=Infinity;
+  for(let i=0;i<positions.length;i+=3){if(part.id!=='tree-0'){const y=positions[i+1];const star=part.id.startsWith('tree-star-');positions[i+1]=star?positions[i+2]:-positions[i+2];positions[i+2]=star?-y:y;}min=Math.min(min,positions[i+2]);}
+  for(let i=2;i<positions.length;i+=3)positions[i]-=min;
+  return {...part,mesh:{positions,indices:part.mesh.indices}};
+ }
+ if(part.id!=='lower')return part;const positions=new Float32Array(part.mesh.positions);for(let i=0;i<positions.length;i+=3){positions[i+1]=-positions[i+1];positions[i+2]=-positions[i+2];}return {...part,mesh:{positions,indices:part.mesh.indices}};
+});}
