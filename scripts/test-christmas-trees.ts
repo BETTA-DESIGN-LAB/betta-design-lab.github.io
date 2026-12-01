@@ -11,6 +11,10 @@ function valid(parts:Part[]){assert(parts.length);for(const part of parts){const
 const artwork={name:'Test',shapes:[[[[-1,-.4],[1,-.4],[1,.4],[-1,.4]] as [number,number][]]]};
 assert.equal(sanitize({...DEFAULTS,model:'tree3d',thickness:2,wall:1.2,relief:1.6}).relief,1.6,'Tree decoration depth is independent of flat and sphere walls');
 const base:Params={...DEFAULTS,model:'tree3d',text:'',loop:false};
+const waves={...base,treeStyle:'waves' as const,treeHeight:120,treeDiameter:60,treeDepth:2};
+const notch=(phase:number)=>{const t=phase/waves.treeTiers,cone=2.4+(waves.treeDiameter/2-2.4)*(1-t)**.96;return (cone-treeRadius(waves,t*waves.treeHeight,Math.PI/10))/(1-t);};
+assert(notch(.75)>notch(.25)*2,'Wave tiers have a long skirt and short return, not symmetric bulges');
+assert(Math.abs(treeRadius(waves,120*.18,0)-treeRadius(waves,120*.18,Math.PI/5))>1,'Tier edges must visibly undulate around the tree');
 const volumes:number[]=[];
 for(const treeStyle of ['spiral','waves','ribs','mixed'] as const){
  const p={...base,treeStyle};const {parts}=build(M,p);valid(parts);
