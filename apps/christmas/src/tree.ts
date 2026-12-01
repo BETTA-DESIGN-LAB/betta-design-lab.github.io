@@ -12,8 +12,14 @@ export function treeRadius(p:Params,z:number,angle:number){
  const t=Math.max(0,Math.min(1,z/p.treeHeight)),R=p.treeDiameter/2;
  const cone=2.4+(R-2.4)*(1-t)**.96;
  if(p.treeStyle==='waves'){
-  const ripple=(1-Math.cos(2*Math.PI*p.treeTiers*t+.32*Math.cos(5*angle)*Math.sin(Math.PI*t)))/2;
-  return cone-Math.min(R*.22,p.treeDepth*2)*ripple*(1-t);
+  // Parete lunga e rientro breve: falde sovrapposte, non una sinusoide a bulbi.
+  // La quota del bordo varia attorno all'asse, formando cinque onde morbide.
+  const q=p.treeTiers*t+.13*Math.cos(5*angle)*Math.sin(Math.PI*t),f=q-Math.floor(q);
+  const u=Math.max(0,Math.min(1,(f-.68)/.16));
+  const rounded=(2*u**3-3*u*u+1)*(.68/.82)+(u**3-2*u*u+u)*(.16/.82)+(-2*u**3+3*u*u);
+  const rise=(f<.68?f/.82:rounded)*smooth(0,.08,f);
+  const ramp=f<.84?rise:1-smooth(.84,1,f);
+  return cone-Math.min(R*.3,R*.12+p.treeDepth*1.1)*ramp*(1-t);
  }
  const twist=p.treeStyle==='ribs'?0:p.treeTwist*Math.PI/180;
  const grooves=(.5-.5*Math.cos(p.treeRibs*(angle-twist*t)))**.8;
@@ -26,7 +32,7 @@ export function buildTree(M:ManifoldToplevel,p:Params,design:Design,seated=false
  const adjustments:{x?:number;y?:number}={};
  const H=p.treeHeight,R=p.treeDiameter/2,center=H*.43;
  try{
- const ringCount=Math.max(96,p.treeTiers*24),segments=Math.max(144,p.treeRibs*12);
+ const ringCount=p.treeStyle==='waves'?p.treeTiers*40:Math.max(96,p.treeTiers*24),segments=p.treeStyle==='waves'?192:Math.max(144,p.treeRibs*12);
  const surface=(delta:number)=>{
   const positions:number[]=[],triangles:number[]=[];
   for(let j=0;j<=ringCount;j++)for(let i=0;i<segments;i++){
