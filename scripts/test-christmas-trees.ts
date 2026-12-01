@@ -9,6 +9,7 @@ const M=await loadManifold();
 function manifold(part:Part){const mesh=new M.Mesh({numProp:3,vertProperties:part.mesh.positions,triVerts:part.mesh.indices});mesh.merge();return new M.Manifold(mesh);}
 function valid(parts:Part[]){assert(parts.length);for(const part of parts){const solid=manifold(part);assert.equal(solid.status(),'NoError',part.id);assert(solid.volume()>0,part.id);solid.delete();}}
 const artwork={name:'Test',shapes:[[[[-1,-.4],[1,-.4],[1,.4],[-1,.4]] as [number,number][]]]};
+assert.equal(sanitize({...DEFAULTS,model:'tree3d',thickness:2,wall:1.2,relief:1.6}).relief,1.6,'Tree decoration depth is independent of flat and sphere walls');
 const base:Params={...DEFAULTS,model:'tree3d',text:'',loop:false};
 const volumes:number[]=[];
 for(const treeStyle of ['spiral','waves','ribs','mixed'] as const){
