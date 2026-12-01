@@ -25,7 +25,7 @@ export function sanitize(input:Params):Params{
  p.style=['solid','outline','snow'].includes(p.style)?p.style:'solid';p.profile=['smooth','wave','spiral'].includes(p.profile)?p.profile:'wave';p.mode=['relief','inlay','engrave'].includes(p.mode)?p.mode:'relief';p.font=['cursive','sans','serif'].includes(p.font)?p.font:'cursive';
  p.connection=['auto','seat','pins','rim'].includes(p.connection)?p.connection:'auto';
  p.text=String(p.text??'').replace(/\r\n?/g,'\n').slice(0,160);p.containText=typeof p.containText==='boolean'?p.containText:true;p.loop=typeof p.loop==='boolean'?p.loop:true;
- p.relief=Math.min(p.relief,p.model==='sphere'?p.wall*.6:p.thickness-.8);
+ p.relief=Math.min(p.relief,p.model==='tree3d'?1.6:p.model==='sphere'?p.wall*.6:p.thickness-.8);
  for(const k of ['baseColor','artColor','extraColor','starColor'] as const)if(!/^#[0-9a-f]{6}$/i.test(p[k]))p[k]=DEFAULTS[k];
  return p;
 }
