@@ -14,6 +14,7 @@ import { connectionPicker, appShell, section, slider, segmented, toggle, colorPi
 import { decorationEditor } from './editor.ts';
 import { validateDecorations, type Decoration } from './decoration.ts';
 import { buildBox } from './geometry.ts';
+import {assembledPlates} from './assembled.ts';
 import { printable, openParts } from './parts.ts';
 import { arrange, currentPlacement, validatePlacements, type Placements, type Placement } from './placement.ts';
 import { DEFAULTS, sanitize, type Params } from './params.ts';
@@ -100,14 +101,22 @@ shell.panel.append(
   section('Anteprima e pezzi', segmented({ label: 'Vista', value: view, options: [{ value: 'closed', label: 'Chiusa' }, { value: 'open', label: 'Aperta' }, { value: 'print', label: 'Stampa' }], onChange: (v) => { view = v; show(); } }).root, pieceList, singleSTL),
   connections.root, manualSection,
   section('Colori', bodyColor.root, lidColor.root),
-  section('Stampa', el('p', { class: 'bdl-hint' }, 'Corpo col fondo sul piatto, coperchio separato e involucro del cassetto appoggiato sul retro (apertura in alto). Le guide hanno un piccolo sbalzo di 0,8 mm: controlla l’anteprima del programma di stampa. Il 3MF dispone i pezzi sul piano. Se servono più piatti, scarichi uno ZIP con un file 3MF numerato per ciascun piatto.'), button({label:'Salva progetto completo', onClick:()=>download(new TextEncoder().encode(JSON.stringify({version:1,params:state,decorations,placements:pinned})), 'scatola-progetto.json', 'application/json')}), button({ label: 'Copia link delle misure', onClick: async () => { try { await navigator.clipboard.writeText(location.href); toast('Link copiato: per conservare le decorazioni usa Salva progetto completo'); } catch { toast('Copia l’indirizzo dalla barra del browser'); } } })), panelFooter(),
+  section('Stampa', el('p', { class: 'bdl-hint' }, 'Corpo col fondo sul piatto, coperchio separato e involucro del cassetto appoggiato sul retro (apertura in alto). Le guide hanno un piccolo sbalzo di 0,8 mm: controlla l’anteprima del programma di stampa. 3MF a colori: SVG e scritte restano sul corpo o nel coperchio, senza gioco tra i colori. Corpo e coperchio sono oggetti indipendenti. Per stamparli e montarli a mano scegli invece STL o 3MF pezzi separati. Se servono più piatti ricevi uno ZIP.'), button({label:'Salva progetto completo', onClick:()=>download(new TextEncoder().encode(JSON.stringify({version:1,params:state,decorations,placements:pinned})), 'scatola-progetto.json', 'application/json')}), button({ label: 'Copia link delle misure', onClick: async () => { try { await navigator.clipboard.writeText(location.href); toast('Link copiato: per conservare le decorazioni usa Salva progetto completo'); } catch { toast('Copia l’indirizzo dalla barra del browser'); } } })), panelFooter(),
 );
 const loadProject = el('input', {class:'bdl-input',type:'file',accept:'.json','aria-label':'Apri progetto completo'});
 loadProject.addEventListener('change', async()=>{const file=loadProject.files?.[0];if(!file)return;try{if(file.size>10000000)throw new Error('Progetto troppo grande');const data=JSON.parse(await file.text());if(data.version!==1)throw new Error('Progetto non compatibile');const next=validateDecorations(data.decorations), positions=validatePlacements(data.placements);state=sanitize(data.params);decorations=next;pinned=positions;controls.forEach(c=>c());editor.sync();schedule();}catch(e){toast(e instanceof Error?e.message:String(e));}loadProject.value='';});
 shell.panel.append(section('Apri progetto salvato',loadProject));
 const exports = [
   button({ label: 'STL separati (ZIP)', onClick: () => { const files: Record<string, Uint8Array> = {}; for (const p of mountParts) files[`scatola-${p.id}.stl`] = toSTL([printable(p)]); download(zipSync(files), 'scatola-stl.zip', 'application/zip'); } }),
-  button({ label: '3MF · tutti i piatti', variant: 'primary', onClick: () => {
+  button({label:'3MF · a colori',variant:'primary',onClick:()=>{
+    const assembled=assembledPlates(buildBox(M,state,decorations,labelDesign(),0).parts,state.model,...printerPlate(state.plateWidth,state.plateDepth));
+    if(assembled.oversized.length){toast('Riduci le misure: un componente assemblato supera il piatto.');return;}
+    const files:Record<string,Uint8Array>={};
+    assembled.plates.forEach((p,i)=>{files[`piatto-${i+1}.3mf`]=to3MF(p.parts,{objectGroups:p.objectGroups,printProfile:'mechanical',title:`Scatola a colori · piatto ${i+1}`,plateCenter:printerCenter(state.plateWidth,state.plateDepth)});});
+    if(assembled.plates.length===1)download(files['piatto-1.3mf'],'scatola-colori.3mf','model/3mf');
+    else download(zipSync(files),'scatola-colori-piatti.zip','application/zip');
+  }}),
+  button({ label: '3MF · pezzi separati', onClick: () => {
     if (layout.oversized.length || layout.warnings.length) {toast('Controlla i pezzi fuori dal piatto o gli ingombri sovrapposti prima di esportare.');return;}
     const files: Record<string, Uint8Array> = {};
     layout.plates.forEach((items,i)=>{if(items.length)files[`piatto-${i+1}.3mf`]=to3MF(items,{printProfile:'mechanical',title:`Scatola · piatto ${i+1}`,plateCenter:printerCenter(state.plateWidth,state.plateDepth)});});

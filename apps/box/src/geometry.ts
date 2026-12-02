@@ -6,7 +6,7 @@ import { FACE_ROTATION, FACES, validateDecorations, type Decoration } from './de
 import { buildGrid, gridFoot, FOOT_HEIGHT, GRID_FLOOR, GRID_HEIGHT } from './gridfinity.ts';
 import { sanitize, type Params } from './params.ts';
 /** Scatola con guide e coperchio scorrevole indipendente; tutto in millimetri. */
-export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: readonly Decoration[] = [], labelArtwork?:SvgArtwork): { parts: Part[]; warnings: string[] } {
+export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: readonly Decoration[] = [], labelArtwork?:SvgArtwork, inlayClearance = .1): { parts: Part[]; warnings: string[] } {
   const p = sanitize(input), s = new Scope();
   try {
     if(p.gridfinity && p.gridOutput==='grid')return {parts:buildGrid(M,p),warnings:[]};
@@ -132,7 +132,7 @@ export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: re
       const ink = place(extrude(clipped, d.depth, d.mode === 'relief' ? 0 : -d.depth));
       const target = onSleeve ? sleeve : onLid ? lid : body;
       if (d.mode !== 'relief') {
-        const cavity = d.mode === 'inlay' ? place(extrude(s.t(clipped.offset(0.1, 'Round', 2, 32)), d.depth + 0.05, -d.depth - 0.05)) : ink;
+        const cavity = d.mode === 'inlay' ? place(extrude(s.t(clipped.offset(inlayClearance, 'Round', 2, 32)), d.depth + inlayClearance/2, -d.depth - inlayClearance/2)) : ink;
         const cut = s.t(target.subtract(cavity));
         if(onSleeve) sleeve=cut; else if (onLid) lid = cut; else body = cut;
       }
