@@ -145,7 +145,7 @@ export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: re
           const mesh = new M.Mesh({ numProp: 3, vertProperties: part.mesh.positions, triVerts: part.mesh.indices }); mesh.merge();
           visible = s.t(visible.subtract(s.t(new M.Manifold(mesh))));
         }
-        const pieces = visible.decompose(); pieces.forEach((m) => s.t(m));
+        const pieces = d.split ? visible.decompose() : [visible]; pieces.forEach((m) => {if(m!==visible)s.t(m);});
         pieces.forEach((m,i) => { if (!m.isEmpty()) artworkParts.push({ id: `art-${d.face}-${d.id}-${i+1}`, name: `${FACES[d.face]} · ${d.artwork.name.slice(0,40)} · ${d.id}.${i+1}`, color: d.color, mesh: toMeshData(m) }); });
       }
     }

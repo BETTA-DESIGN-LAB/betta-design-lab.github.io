@@ -142,7 +142,7 @@ function rebuild() {
 }
 const rebuildNextFrame = rafThrottle(rebuild);
 const schedule = () => { exports.forEach(b => b.disabled = true); singleSTL.disabled = true; shell.setStatus('Aggiorno il modello…', 'busy'); rebuildNextFrame(); };
-await receiveSvg(async file=>{const artwork=await importArtwork(file,180);decorations=validateDecorations([{id:1,face:state.model==='stackable'&&!state.stackLid?'front':'lid',mode:'inlay',size:20,u:0,v:0,angle:0,depth:.6,color:'#d4a429',artwork}]);editor.sync();});
+await receiveSvg(async file=>{const artwork=await importArtwork(file,180);decorations=validateDecorations([{id:1,face:state.model==='stackable'&&!state.stackLid?'front':'lid',mode:'inlay',split:false,size:20,u:0,v:0,angle:0,depth:.6,color:'#d4a429',artwork}]);editor.sync();});
 controls.forEach(c=>c()); rebuild();
 
 onPrinterChange(()=>{refreshLayout(true);});
