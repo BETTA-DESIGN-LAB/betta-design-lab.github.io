@@ -5,6 +5,7 @@ import {buildBox} from '../apps/box/src/geometry.ts';
 import {DEFAULTS} from '../apps/box/src/params.ts';
 import {validateDecorations, type Decoration} from '../apps/box/src/decoration.ts';
 import {printable} from '../apps/box/src/parts.ts';
+import {assembledPlates} from '../apps/box/src/assembled.ts';
 const M=await loadManifold();
 const rect=(x:number,y:number,w:number,h:number):[number,number][]=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
 const art={name:'Tre dettagli con foro.svg',shapes:[[rect(-.45,-.3,.25,.6),rect(-.4,-.2,.15,.4)],[rect(-.05,-.3,.2,.6)],[rect(.3,-.3,.15,.6)]]};
@@ -33,3 +34,23 @@ const restored=validateDecorations(JSON.parse(JSON.stringify([first,second])));
 assert.equal(restored[0].split,false);assert.equal(restored[1].split,true);
 assert.equal(validateDecorations([{...first,split:undefined}])[0].split,true,'I progetti precedenti mantengono la suddivisione');
 console.log('Scatole: scelta intero/scomposto indipendente, fori, volume, connessioni ed export STL verificati.');
+for(const model of ['sliding','stackable','drawer'] as const){
+ const p={...DEFAULTS,model,stackLid:true,ribbed:false};
+ const source=buildBox(M,p,[{...first,mode:'inlay'},second],undefined,0).parts;
+ const packed=assembledPlates(source,model,256,256);
+ assert.deepEqual(packed.oversized,[]);
+ assert.equal(packed.plates.flatMap(p=>p.parts).length,source.length);
+ for(const plate of packed.plates)for(const group of plate.objectGroups){
+  const support=plate.parts.find(p=>p.id===group.partIds.find(id=>!id.startsWith('art-')))!;
+  assert.ok(support,'Ogni decorazione resta con il supporto');
+  for(const id of group.partIds){
+   const before=source.find(p=>p.id===id)!,after=plate.parts.find(p=>p.id===id)!;
+   const originalSupport=source.find(p=>p.id===support.id)!;
+   const distance=(a:Part,b:Part)=>Math.hypot(...[0,1,2].map(i=>a.mesh.positions[i]-b.mesh.positions[i]));
+   assert.ok(Math.abs(distance(before,originalSupport)-distance(after,support))<.001,'Trasformazione comune: SVG nella sede anche dopo rotazione e disposizione');
+  }
+ }
+ const spaced=buildBox(M,p,[{...first,mode:'inlay'},second]).parts;
+ assert.ok(volume(source)>volume(spaced),'Il 3MF a colori non ha il gioco previsto per incollare gli inserti');
+}
+console.log('Scatole: 3MF assemblato a colori, intarsio senza fessure, coperchio indipendente e disposizione su tre modelli verificati.');
