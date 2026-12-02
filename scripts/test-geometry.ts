@@ -1,3 +1,4 @@
+import './test-box-svg-grouping.ts';
 import './test-christmas-trees.ts';
 import './test-christmas-decorations.ts';
 import './test-christmas-fit.ts';
