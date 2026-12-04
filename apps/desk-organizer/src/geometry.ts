@@ -48,14 +48,15 @@ export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):R
    const projection=t(t(t(positioned.extrude(depth/2+2)).rotate([90,0,0])).rotate([0,0,angle]));
    const cutDepth=Math.min(logo.depth,p.wall*.45);
    const outside=logo.mode==='relief'?t(outline.offset(cutDepth,'Round',2,48)):outline;
-   const inside=t(outline.offset(logo.mode==='relief'?-.02:-cutDepth,'Round',2,48));
+   const inside=t(outline.offset(logo.mode==='relief'?(logo.separate?-.25:-.02):-cutDepth,'Round',2,48));
    const shell=t(t(outside.subtract(inside)).extrude(m.h));ink=t(projection.intersect(shell));
    if(ink.isEmpty())warnings.push(m.name+': il logo non incontra la parete.');
    else body=t(body.subtract(ink));
   }
   put(m.id,m.name,body,m.color??p.color,[cx,cy,p.base?p.thickness:0]);
   if(logo&&ink&&!ink.isEmpty()&&logo.mode!=='engrave'){
-   const art:Part={id:'logo-'+m.id,name:'Logo · '+m.name,color:logo.color,mesh:toMeshData(ink)};parts.push(art);assembled.push({...art,mesh:toMeshData(t(ink.translate([cx,cy,p.base?p.thickness:0])))});
+   const art:Part={id:'logo-'+m.id,name:'Logo · '+m.name,color:logo.color,mesh:toMeshData(ink)};assembled.push({...art,mesh:toMeshData(t(ink.translate([cx,cy,p.base?p.thickness:0])))});
+   if(logo.separate){const angle=logo.face==='back'?180:logo.face==='left'?-90:logo.face==='right'?90:0;const flat=t(t(ink.rotate([0,0,-angle])).rotate([-90,0,0]));parts.push({...art,mesh:toMeshData(t(flat.translate([0,0,-flat.boundingBox().min[2]])))});}else parts.push(art);
   }
  });
  let tiles=0;
