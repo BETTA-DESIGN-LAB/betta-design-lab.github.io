@@ -1,9 +1,11 @@
 import {Scope,toMeshData,type Part,type ManifoldToplevel,type CrossSection,type Manifold,type Vec2} from '@bdl/geometry';
 import {sanitize,compartments,moduleWarnings,type Params} from './params.ts';
+import {validateLogos,type Logos} from './logos.ts';
+import {thickenSvg} from '../../shared/svg-thickness.ts';
 export interface Result{parts:Part[];assembled:Part[];warnings:string[];blocked:boolean;tiles:number;}
-export interface BuildOptions{plate?:[number,number];}
+export interface BuildOptions{plate?:[number,number];logos?:Logos;}
 export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):Result{
- const p=sanitize(input),modules=compartments(p.moduleData),s=new Scope(),t=<T extends{delete():void}>(v:T)=>s.t(v),C=M.CrossSection;
+ const p=sanitize(input),modules=compartments(p.moduleData),logos=validateLogos(options.logos),s=new Scope(),t=<T extends{delete():void}>(v:T)=>s.t(v),C=M.CrossSection;
  const parts:Part[]=[],assembled:Part[]=[],warnings=moduleWarnings({...p,moduleData:JSON.stringify(modules)});let blocked=warnings.length>0;
  const plate=(options.plate??[256,256]).map(n=>Number.isFinite(n)?Math.max(80,Math.min(1000,n)):256);
  const rect=(w:number,d:number,r:number)=>{r=Math.min(r,w/2-.1,d/2-.1);return t(t(C.square([w-2*r,d-2*r],true)).offset(r,'Round',2,48));};
@@ -31,7 +33,30 @@ export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):R
   }
   let body=t(t(outline.extrude(m.h)).subtract(t(t(inner.extrude(m.h-p.floor+.1)).translate([0,0,p.floor]))));
   const cx=m.x+m.w/2-p.width/2,cy=p.depth/2-m.y-m.d/2;
+  const logo=logos[m.id];let ink:Manifold|undefined;
+  if(logo){
+   const side=logo.face==='left'||logo.face==='right',width=side?m.d:m.w,depth=side?m.w:m.d,lo=p.floor+2,hi=m.h-2;
+   const cs=t(C.union(logo.artwork.shapes.map(rings=>t(C.ofPolygons(rings,'EvenOdd')))));
+   const b=cs.bounds(),requested=logo.size,factor=Math.min(requested,(width-6)/(b.max[0]-b.min[0]),(hi-lo)/(b.max[1]-b.min[1]));
+   if(factor<requested-.01)warnings.push(m.name+': logo adattato alle misure della parete.');
+   const centered=t(t(cs.translate([-(b.min[0]+b.max[0])/2,-(b.min[1]+b.max[1])/2])).scale(factor));
+   const thick=t(thickenSvg(s,centered,logo.thicken));const tb=thick.bounds();
+   const x=Math.max(-width/2+3-tb.min[0],Math.min(width/2-3-tb.max[0],logo.u));
+   const z=Math.max(lo-tb.min[1],Math.min(hi-tb.max[1],(lo+hi)/2+logo.v));
+   const positioned=t(thick.translate([x,z]));
+   const angle=logo.face==='back'?180:logo.face==='left'?-90:logo.face==='right'?90:0;
+   const projection=t(t(t(positioned.extrude(depth/2+2)).rotate([90,0,0])).rotate([0,0,angle]));
+   const cutDepth=Math.min(logo.depth,p.wall*.45);
+   const outside=logo.mode==='relief'?t(outline.offset(cutDepth,'Round',2,48)):outline;
+   const inside=t(outline.offset(logo.mode==='relief'?-.02:-cutDepth,'Round',2,48));
+   const shell=t(t(outside.subtract(inside)).extrude(m.h));ink=t(projection.intersect(shell));
+   if(ink.isEmpty())warnings.push(m.name+': il logo non incontra la parete.');
+   else body=t(body.subtract(ink));
+  }
   put(m.id,m.name,body,m.color??p.color,[cx,cy,p.base?p.thickness:0]);
+  if(logo&&ink&&!ink.isEmpty()&&logo.mode!=='engrave'){
+   const art:Part={id:'logo-'+m.id,name:'Logo · '+m.name,color:logo.color,mesh:toMeshData(ink)};parts.push(art);assembled.push({...art,mesh:toMeshData(t(ink.translate([cx,cy,p.base?p.thickness:0])))});
+  }
  });
  let tiles=0;
  if(p.base){
