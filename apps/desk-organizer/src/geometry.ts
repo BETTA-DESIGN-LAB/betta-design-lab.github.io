@@ -2,11 +2,11 @@ import {Scope,toMeshData,type Part,type ManifoldToplevel,type CrossSection,type 
 import {sanitize,compartments,moduleWarnings,type Params} from './params.ts';
 import {validateLogos,type Logos} from './logos.ts';
 import {thickenSvg} from '../../shared/svg-thickness.ts';
-export interface Result{parts:Part[];assembled:Part[];warnings:string[];blocked:boolean;tiles:number;}
+export interface Result{parts:Part[];assembled:Part[];warnings:string[];blocked:boolean;tiles:number;samples:Record<string,Part[]>;}
 export interface BuildOptions{plate?:[number,number];logos?:Logos;}
 export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):Result{
  const p=sanitize(input),modules=compartments(p.moduleData),logos=validateLogos(options.logos),s=new Scope(),t=<T extends{delete():void}>(v:T)=>s.t(v),C=M.CrossSection;
- const parts:Part[]=[],assembled:Part[]=[],warnings=moduleWarnings({...p,moduleData:JSON.stringify(modules)});let blocked=warnings.length>0;
+ const samples:Record<string,Part[]>={},parts:Part[]=[],assembled:Part[]=[],warnings=moduleWarnings({...p,moduleData:JSON.stringify(modules)});let blocked=warnings.length>0;
  const plate=(options.plate??[256,256]).map(n=>Number.isFinite(n)?Math.max(80,Math.min(1000,n)):256);
  const rect=(w:number,d:number,r:number)=>{r=Math.min(r,w/2-.1,d/2-.1);return t(t(C.square([w-2*r,d-2*r],true)).offset(r,'Round',2,48));};
  const put=(id:string,name:string,solid:Manifold,color:string,at:[number,number,number]=[0,0,0],angle=0)=>{
@@ -46,17 +46,26 @@ export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):R
    const positioned=t(thick.translate([x,z]));
    const angle=logo.face==='back'?180:logo.face==='left'?-90:logo.face==='right'?90:0;
    const projection=t(t(t(positioned.extrude(depth/2+2)).rotate([90,0,0])).rotate([0,0,angle]));
-   const cutDepth=Math.min(logo.depth,p.wall*.45);
+   const separate=logo.separate&&logo.mode!=='engrave';
+   const cutDepth=Math.min(logo.depth,p.wall*.45),seat=separate?Math.min(logo.seatDepth??.6,p.wall-.8):cutDepth;
    const outside=logo.mode==='relief'?t(outline.offset(cutDepth,'Round',2,48)):outline;
-   const inside=t(outline.offset(logo.mode==='relief'?(logo.separate?-.25:-.02):-cutDepth,'Round',2,48));
+   const inside=t(outline.offset(logo.mode==='relief'?(separate?-seat:-.02):-seat,'Round',2,48));
    const shell=t(t(outside.subtract(inside)).extrude(m.h));ink=t(projection.intersect(shell));
    if(ink.isEmpty())warnings.push(m.name+': il logo non incontra la parete.');
-   else body=t(body.subtract(ink));
+   else if(separate){
+    const gap=logo.clearance??.2;
+    const pocketProfile=t(positioned.offset(gap,'Round',2,48));
+    const pocketProjection=t(t(t(pocketProfile.extrude(depth/2+2)).rotate([90,0,0])).rotate([0,0,angle]));
+    body=t(body.subtract(t(pocketProjection.intersect(shell))));
+    // Leave axial room at the bottom, while retaining the original visible SVG profile.
+    const artInside=t(outline.offset(-seat+.1,'Round',2,48));
+    ink=t(ink.intersect(t(t(outside.subtract(artInside)).extrude(m.h))));
+   }else body=t(body.subtract(ink));
   }
   put(m.id,m.name,body,m.color??p.color,[cx,cy,p.base?p.thickness:0]);
   if(logo&&ink&&!ink.isEmpty()&&logo.mode!=='engrave'){
    const art:Part={id:'logo-'+m.id,name:'Logo · '+m.name,color:logo.color,mesh:toMeshData(ink)};assembled.push({...art,mesh:toMeshData(t(ink.translate([cx,cy,p.base?p.thickness:0])))});
-   if(logo.separate){const angle=logo.face==='back'?180:logo.face==='left'?-90:logo.face==='right'?90:0;const flat=t(t(ink.rotate([0,0,-angle])).rotate([-90,0,0]));parts.push({...art,mesh:toMeshData(t(flat.translate([0,0,-flat.boundingBox().min[2]])))});}else parts.push(art);
+   if(logo.separate){const box=ink.boundingBox(),min=box.min.map(v=>v-3),max=box.max.map(v=>v+3);const crop=t(t(M.Manifold.cube(max.map((v,i)=>v-min[i]) as [number,number,number])).translate(min as [number,number,number]));const sample=t(body.intersect(crop));samples[m.id]=[{id:m.id,name:'Campione sede logo',color:m.color??p.color,mesh:toMeshData(sample)}];const angle=logo.face==='back'?180:logo.face==='left'?-90:logo.face==='right'?90:0;const flat=t(t(ink.rotate([0,0,-angle])).rotate([-90,0,0]));parts.push({...art,mesh:toMeshData(t(flat.translate([0,0,-flat.boundingBox().min[2]])))});samples[m.id].push(parts.at(-1)!);}else parts.push(art);
   }
  });
  let tiles=0;
@@ -80,6 +89,6 @@ export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):R
   }
   if(tiles>1)warnings.push('Base divisa in '+tiles+' sezioni. Unisci le chiavi a farfalla dal lato inferiore prima di appoggiarla.');
  }
- return{parts,assembled,warnings,blocked,tiles};
+ return{parts,assembled,warnings,blocked,tiles,samples};
  }finally{s.free();}
 }
