@@ -1,3 +1,5 @@
+import './test-texture-box-art.ts';
+import './test-exterior-textures.ts';
 import './test-desk-logo.ts';
 import './test-box-svg-grouping.ts';
 import './test-christmas-trees.ts';
