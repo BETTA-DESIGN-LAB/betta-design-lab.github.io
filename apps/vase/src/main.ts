@@ -1,3 +1,4 @@
+import {textureControls} from '../../shared/texture-controls.ts';
 import '@bdl/ui-kit/style.css';
 import {printerPlate,printerCenter,onPrinterChange,choiceVolume,getPrinterChoice} from '@bdl/brand';
 import {bounds,type Part} from '@bdl/geometry';
@@ -47,13 +48,15 @@ const sectionShape=section('Sezione e torsione',
  range('twist','Torsione del corpo',-180,180,5,'°'));
 const drain=toggle({label:'Foro di drenaggio',value:state.drainageHole,hint:'Per piante. Senza foro, la tenuta all’acqua dipende dalla stampa.',onChange:v=>set('drainageHole',v)});
 const color=colorPicker({label:'Filamento',value:state.color,onChange:v=>set('color',v)});
+const textures=textureControls(()=>state,patch=>{state=sanitize({...state,...patch});sync();schedule();});
 controls.append(section('Parti da un’idea',presets),shape,section('Dimensioni',
  range('height','Altezza',60,300,1,'mm'),range('bottomDiameter','Diametro del piede',20,220,1,'mm'),range('topDiameter','Diametro della bocca',20,240,1,'mm')),
- finish,band,sectionShape,section('Pareti e fondo',
+ finish,textures.root,band,sectionShape,section('Pareti e fondo',
  range('wall','Spessore minimo parete',.8,5,.2,'mm'),range('bottomThickness','Spessore fondo',1.6,10,.2,'mm'),drain.root,range('drainageDiameter','Diametro foro',3,220,1,'mm')),
  section('Colore',color.root),
  section('Il tuo modello',button({label:'Copia link della configurazione',onClick:async()=>{try{await navigator.clipboard.writeText(location.href);toast('Link copiato.');}catch{toast('Copia il link dalla barra degli indirizzi.');}}})));
 function sync(){
+ textures.sync();
  ranges.forEach((r,k)=>r.set(state[k] as number));selects.forEach((s,k)=>s.value=String(state[k]));
  const show=(k:string,on:boolean)=>{const r=ranges.get(k);if(r)r.root.hidden=!on;};
  show('intensity',!['straight','custom'].includes(state.silhouette));show('bellyDiameter',state.silhouette==='custom');show('neckDiameter',state.silhouette==='custom');
@@ -65,7 +68,7 @@ function sync(){
  selects.get('ribShape')!.parentElement!.parentElement!.hidden=!(active&&rib);
  show('sides',['faceted','wavy','star'].includes(state.profile));show('waveDepth',state.profile==='wavy');
  presets.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Object.entries(PRESETS[i].params).every(([k,v])=>state[k]===v))));
- band.hidden=!active;show('drainageDiameter',state.drainageHole);ranges.get('drainageDiameter')!.setRange(3,sanitize({...state,drainageDiameter:999}).drainageDiameter);drain.set(state.drainageHole);color.set(state.color);
+ band.hidden=!active&&state.extTexture==='none';show('drainageDiameter',state.drainageHole);ranges.get('drainageDiameter')!.setRange(3,sanitize({...state,drainageDiameter:999}).drainageDiameter);drain.set(state.drainageHole);color.set(state.color);
 }
 function packed(){return arrange(parts,...printerPlate(),{});}
 function fits(){

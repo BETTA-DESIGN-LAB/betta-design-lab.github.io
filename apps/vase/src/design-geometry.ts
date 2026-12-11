@@ -1,3 +1,4 @@
+import {textureHeight} from '../../shared/exterior-texture.ts';
 import {Scope,toMeshData,type ManifoldToplevel,type Part,type Vec2} from '@bdl/geometry';
 import {type VaseParams} from './params.ts';
 const TAU=Math.PI*2;
@@ -62,11 +63,13 @@ function finishHeight(p:VaseParams,a:number,t:number):number{
 export function buildDesignVase(M:ManifoldToplevel,p:VaseParams):{parts:Part[];warnings:string[]}{
  const s=new Scope(),t=<T extends {delete():void}>(v:T)=>s.t(v),warnings:string[]=[];
  try{
- const angular=p.finish==='none'?192:Math.max(192,Math.min(768,p.ribCount*(['honeycomb','lattice'].includes(p.finish)?32:10)));
- const axial=Math.max(48,Math.min(480,Math.max(Math.ceil(p.height/(p.finish==='lattice'?.65:2)),p.finish==='none'?0:p.textureRows*(p.finish==='honeycomb'?24:6),['fins','spiral','lattice'].includes(p.finish)?Math.ceil(p.ribCount*Math.abs(p.helix)/360*6):0)));
+ const textured=p.extTexture!=='none';
+ const angular=textured?Math.max(256,Math.min(768,Math.ceil(Math.PI*Math.max(p.topDiameter,p.bottomDiameter,p.bellyDiameter)/.7))):p.finish==='none'?192:Math.max(192,Math.min(768,p.ribCount*(['honeycomb','lattice'].includes(p.finish)?32:10)));
+ const axial=textured?Math.min(600,Math.max(60,Math.ceil(p.height/.6))):Math.max(48,Math.min(480,Math.max(Math.ceil(p.height/(p.finish==='lattice'?.65:2)),p.finish==='none'?0:p.textureRows*(p.finish==='honeycomb'?24:6),['fins','spiral','lattice'].includes(p.finish)?Math.ceil(p.ribCount*Math.abs(p.helix)/360*6):0)));
  const levels=Array.from(new Set([0,p.bottomThickness,...Array.from({length:axial},(_,i)=>(i+1)*p.height/axial),p.height*p.patternStart/100,p.height*p.patternEnd/100].map(z=>Math.round(z*1e5)/1e5))).sort((a,b)=>a-b);
  const minR=Math.min(...levels.map(z=>silhouetteRadius(p,z/p.height)));
  const poly:Vec2[]=Array.from({length:angular},(_,i)=>{const a=TAU*i/angular,r=minR*profileRadius(p,a,minR);return[r*Math.cos(a),r*Math.sin(a)];});
+ const perimeter=poly.reduce((n,a,i)=>{const b=poly[(i+1)%poly.length];return n+Math.hypot(a[0]-b[0],a[1]-b[1])},0);
  const outer=t(M.CrossSection.ofPolygons([poly])),inner=t(outer.offset(-p.wall,'Round',2,48));
  if(inner.isEmpty())throw Error('Pareti troppo spesse per questa sezione.');
  const rings=inner.toPolygons();
@@ -84,7 +87,9 @@ export function buildDesignVase(M:ManifoldToplevel,p:VaseParams):{parts:Part[];w
  const k=v.length/3,ratio=silhouetteRadius(p,z/p.height)/minR,rot=p.twist*Math.PI/180*z/p.height;
  for(let i=0;i<angular;i++){const track=['fins','spiral'].includes(p.finish)?p.helix*Math.PI/180*z/p.height:0,a=TAU*i/angular+track,at=((a/TAU*angular)%angular+angular)%angular,j=Math.floor(at),u=at-j;
  const ri=innerR[j]*(1-u)+innerR[(j+1)%angular]*u;
- const r=inside?ri*ratio:minR*profileRadius(p,a,minR)*ratio+finishHeight(p,a,z/p.height);v.push(r*Math.cos(a+rot),r*Math.sin(a+rot),z);}
+ const r=inside?ri*ratio:minR*profileRadius(p,a,minR)*ratio+finishHeight(p,a,z/p.height);const textureU=i/angular*perimeter,angle=p.extRotation*Math.PI/180,tx=textureU*Math.cos(angle)-z*Math.sin(angle),tz=textureU*Math.sin(angle)+z*Math.cos(angle);
+ const texture=inside||!textured?0:p.extDepth*textureHeight(p.extTexture,tx,tz,perimeter,p.height,p.extScale)*smooth(z/3)*smooth((p.height-z)/3)*zoneWeight(p,z/p.height);
+ v.push((r+texture)*Math.cos(a+rot),(r+texture)*Math.sin(a+rot),z);}
  return k;
  };
  const out=levels.map(z=>ring(z,false)),insideLevels=levels.filter(z=>z>=p.bottomThickness),inn=insideLevels.map(z=>ring(z,true));
