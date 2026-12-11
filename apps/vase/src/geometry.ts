@@ -4,7 +4,7 @@ import { sanitize, type VaseParams } from './params.ts';
 
 export function buildVase(M: ManifoldToplevel, p: VaseParams): { parts: Part[]; warnings: string[] } {
   p = sanitize(p);
-  if(p.silhouette!=='straight'||p.finish!=='none'||!['smooth','faceted','wavy'].includes(p.profile))return buildDesignVase(M,p);
+  if(p.extTexture!=='none'||p.silhouette!=='straight'||p.finish!=='none'||!['smooth','faceted','wavy'].includes(p.profile))return buildDesignVase(M,p);
   const s = new Scope();
   const warnings: string[] = [];
   try {

@@ -1,3 +1,4 @@
+import {textureSolid} from '../../shared/texture-solid.ts';
 import {Scope,toMeshData,type Part,type ManifoldToplevel,type CrossSection,type Manifold,type Vec2} from '@bdl/geometry';
 import {sanitize,compartments,moduleWarnings,type Params} from './params.ts';
 import {validateLogos,type Logos} from './logos.ts';
@@ -24,7 +25,7 @@ export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):R
  modules.forEach(m=>{
   const r=m.shape==='square'?2:p.style==='cannete'?Math.min(m.w,m.d)/2-.1:Math.min(10,m.w*.16,m.d*.16),face=rect(m.w,m.d,r),inner=t(face.offset(-p.wall,'Round',2,48));
   let outline:CrossSection=face;
-  if(p.style==='cannete'){
+  if(p.style==='cannete'&&p.extTexture==='none'){
    const circles:CrossSection[]=[];
    for(const ring of face.toPolygons())for(let i=0;i<ring.length;i++){
     const a=ring[i],b=ring[(i+1)%ring.length],steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/6));
@@ -62,6 +63,7 @@ export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):R
     ink=t(ink.intersect(t(t(outside.subtract(artInside)).extrude(m.h))));
    }else body=t(body.subtract(ink));
   }
+  body=textureSolid(M,s,body,face,p.floor+1,m.h-2,p,logo&&logo.face!=='lid'?[logo.face]:[]);
   put(m.id,m.name,body,m.color??p.color,[cx,cy,p.base?p.thickness:0]);
   if(logo&&ink&&!ink.isEmpty()&&logo.mode!=='engrave'){
    const art:Part={id:'logo-'+m.id,name:'Logo · '+m.name,color:logo.color,mesh:toMeshData(ink)};assembled.push({...art,mesh:toMeshData(t(ink.translate([cx,cy,p.base?p.thickness:0])))});
@@ -85,7 +87,7 @@ export function build(M:ManifoldToplevel,input:Params,options:BuildOptions={}):R
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
    const top=p.thickness+p.rim,crop=t(t(M.Manifold.cube([tw+.000001,td+.000001,top+2],true)).translate([-p.width/2+(c+.5)*tw,-p.depth/2+(r+.5)*td,top/2]));
    const tile=t(base.intersect(crop));if(tile.isEmpty())continue;tiles++;
-   put('base-'+r+'-'+c,cols*rows===1?'Vassoio base':'Base · sezione '+tiles,tile,p.baseColor);
+   put('base-'+r+'-'+c,cols*rows===1?'Vassoio base':'Base · sezione '+tiles,textureSolid(M,s,tile,baseOutline,p.thickness+.5,p.thickness+p.rim-1,p),p.baseColor);
   }
   if(tiles>1)warnings.push('Base divisa in '+tiles+' sezioni. Unisci le chiavi a farfalla dal lato inferiore prima di appoggiarla.');
  }

@@ -1,12 +1,13 @@
+import {TEXTURE_DEFAULTS,sanitizeTexture,type TextureParams} from '../../shared/exterior-texture.ts';
 export interface Compartment{id:string;name:string;w:number;d:number;h:number;shape?:'rounded'|'square';color?:string;x:number;y:number;}
-export interface Params{[key:string]:string|number|boolean;style:'onda'|'cannete';base:boolean;fitToPlate:boolean;autoTray:boolean;width:number;depth:number;thickness:number;rim:number;wall:number;floor:number;clearance:number;color:string;baseColor:string;moduleData:string;}
+export interface Params extends TextureParams {[key:string]:string|number|boolean;style:'onda'|'cannete';base:boolean;fitToPlate:boolean;autoTray:boolean;width:number;depth:number;thickness:number;rim:number;wall:number;floor:number;clearance:number;color:string;baseColor:string;moduleData:string;}
 export const INITIAL:Compartment[]=[
  {id:'module-1',name:'Portapenne',w:82,d:90,h:95,x:10,y:10,color:'#eee8d9'},
  {id:'module-2',name:'Vaschetta accessori',w:82,d:56,h:26,x:10,y:104,color:'#ff4b16'},
  {id:'module-3',name:'Vano alto',w:164,d:90,h:58,x:96,y:10,color:'#ff4b16'},
  {id:'module-4',name:'Scomparto piccolo',w:164,d:56,h:26,x:96,y:104,color:'#eee8d9'},
 ];
-export const DEFAULTS:Params={style:'onda',base:true,fitToPlate:true,autoTray:true,width:270,depth:170,thickness:4,rim:18,wall:2.4,floor:3.6,clearance:.2,color:'#eee8d9',baseColor:'#363936',moduleData:JSON.stringify(INITIAL)};
+export const DEFAULTS:Params={...TEXTURE_DEFAULTS,style:'onda',base:true,fitToPlate:true,autoTray:true,width:270,depth:170,thickness:4,rim:18,wall:2.4,floor:3.6,clearance:.2,color:'#eee8d9',baseColor:'#363936',moduleData:JSON.stringify(INITIAL)};
 const num=(v:unknown,f:number,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):f;
 export function compartments(data:unknown):Compartment[]{
  try{const a=typeof data==='string'?JSON.parse(data):data;if(!Array.isArray(a)||!a.length||a.length>8)throw 0;
@@ -16,12 +17,12 @@ export function compartments(data:unknown):Compartment[]{
 }
 export function sanitize(input:Partial<Params>):Params{
  const p={...DEFAULTS,...input},color=(v:unknown,f:string)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;
- return{style:p.style==='cannete'?'cannete':'onda',base:typeof p.base==='boolean'?p.base:true,fitToPlate:p.fitToPlate!==false,autoTray:p.autoTray!==false,width:num(p.width,270,140,500),depth:num(p.depth,170,100,350),thickness:num(p.thickness,5,4,12),rim:num(p.rim,3,0,30),wall:num(p.wall,2.4,1.6,4),floor:num(p.floor,3.6,3.2,6),clearance:num(p.clearance,.2,.12,.4),color:color(p.color,DEFAULTS.color),baseColor:color(p.baseColor,DEFAULTS.baseColor),moduleData:JSON.stringify(compartments(p.moduleData))};
+ return{...sanitizeTexture(p),style:p.style==='cannete'?'cannete':'onda',base:typeof p.base==='boolean'?p.base:true,fitToPlate:p.fitToPlate!==false,autoTray:p.autoTray!==false,width:num(p.width,270,140,500),depth:num(p.depth,170,100,350),thickness:num(p.thickness,5,4,12),rim:num(p.rim,3,0,30),wall:num(p.wall,2.4,1.6,4),floor:num(p.floor,3.6,3.2,6),clearance:num(p.clearance,.2,.12,.4),color:color(p.color,DEFAULTS.color),baseColor:color(p.baseColor,DEFAULTS.baseColor),moduleData:JSON.stringify(compartments(p.moduleData))};
 }
 export function moduleWarnings(p:Params):string[]{
- const a=compartments(p.moduleData),messages:string[]=[];
+ const a=compartments(p.moduleData),messages:string[]=[],gap=2+(p.extTexture==='none'?0:2*p.extDepth);
  for(const m of a){const extra=p.style==='cannete'?1:0;if(p.base&&(m.x<5+extra||m.y<5+extra||m.x+m.w>p.width-5-extra||m.y+m.d>p.depth-5-extra))messages.push(m.name+': supera la base. Spostalo, ridimensionalo o amplia il vassoio.');}
- if(p.base)for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(a[i].x<a[j].x+a[j].w+2&&a[i].x+a[i].w+2>a[j].x&&a[i].y<a[j].y+a[j].d+2&&a[i].y+a[i].d+2>a[j].y)messages.push(a[i].name+' e '+a[j].name+': lascia almeno 2 mm di spazio.');return messages;
+ if(p.base)for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(a[i].x<a[j].x+a[j].w+gap&&a[i].x+a[i].w+gap>a[j].x&&a[i].y<a[j].y+a[j].d+gap&&a[i].y+a[i].d+gap>a[j].y)messages.push(a[i].name+' e '+a[j].name+': lascia spazio anche per il rilievo esterno.');return messages;
 }
 export function addCompartment(p:Params,plate:readonly[number,number]=[256,256]):Compartment[]|null{
  const a=compartments(p.moduleData);if(a.length>=8)return null;

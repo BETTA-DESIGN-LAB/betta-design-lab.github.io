@@ -1,7 +1,8 @@
+import {TEXTURE_DEFAULTS,sanitizeTexture,type TextureParams} from '../../shared/exterior-texture.ts';
 export type VaseProfile='smooth'|'faceted'|'wavy'|'oval'|'roundedSquare'|'star';
 export type Silhouette='straight'|'sphere'|'teardrop'|'amphora'|'hourglass'|'bottle'|'tulip'|'barrel'|'bulb'|'custom';
 export type Finish='none'|'ribs'|'fins'|'spiral'|'lattice'|'rings'|'waves'|'diamond'|'honeycomb'|'dots';
-export interface VaseParams {
+export interface VaseParams extends TextureParams {
  [key:string]:string|number|boolean;
  topDiameter:number;bottomDiameter:number;height:number;wall:number;bottomThickness:number;
  profile:VaseProfile;sides:number;waveDepth:number;twist:number;drainageHole:boolean;drainageDiameter:number;color:string;
@@ -11,7 +12,7 @@ export interface VaseParams {
 }
 export const SILHOUETTES:Record<Silhouette,string>={straight:'Essenziale',sphere:'Sfera',teardrop:'Goccia',amphora:'Anfora',hourglass:'Clessidra',bottle:'Bottiglia',tulip:'Tulipano',barrel:'Barile',bulb:'Bulbo',custom:'Su misura'};
 export const FINISHES:Record<Finish,string>={none:'Liscio',ribs:'Canneté',fins:'Lame',spiral:'Spirale',lattice:'Reticolo',rings:'Anelli',waves:'Onde',diamond:'Diamanti',honeycomb:'Nido d’ape',dots:'Pois'};
-export const DEFAULTS:VaseParams={topDiameter:120,bottomDiameter:95,height:180,wall:2.4,bottomThickness:3,profile:'smooth',sides:8,waveDepth:5,twist:0,drainageHole:false,drainageDiameter:8,color:'#1f6f78',silhouette:'straight',intensity:1,bellyDiameter:135,neckDiameter:70,finish:'none',ribCount:36,ribDepth:4,ribWidth:.45,ribShape:'round',helix:90,patternStart:0,patternEnd:100,fade:5,textureRows:16};
+export const DEFAULTS:VaseParams={...TEXTURE_DEFAULTS,topDiameter:120,bottomDiameter:95,height:180,wall:2.4,bottomThickness:3,profile:'smooth',sides:8,waveDepth:5,twist:0,drainageHole:false,drainageDiameter:8,color:'#1f6f78',silhouette:'straight',intensity:1,bellyDiameter:135,neckDiameter:70,finish:'none',ribCount:36,ribDepth:4,ribWidth:.45,ribShape:'round',helix:90,patternStart:0,patternEnd:100,fade:5,textureRows:16};
 const clamp=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v));
 export function sanitize(input:Partial<VaseParams>):VaseParams{
  const p={...DEFAULTS,...input} as VaseParams;
@@ -29,6 +30,7 @@ export function sanitize(input:Partial<VaseParams>):VaseParams{
  const inradius=p.bottomDiameter/2*(p.profile==='faceted'?Math.cos(Math.PI/p.sides):p.profile==='oval'?.72:p.profile==='star'?.64:1)-(p.profile==='wavy'?p.waveDepth:0);
  p.drainageDiameter=number('drainageDiameter',3,Math.max(3,2*(inradius-inset)-2));
  p.color=typeof p.color==='string'&&/^#[0-9a-f]{6}$/i.test(p.color)?p.color:DEFAULTS.color;
+ Object.assign(p,sanitizeTexture(input));
  return p;
 }
 export interface Preset {name:string;hint:string;params:Partial<VaseParams>;}
