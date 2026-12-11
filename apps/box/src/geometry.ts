@@ -1,3 +1,4 @@
+import {textureSolid,type TextureFace} from '../../shared/texture-solid.ts';
 import {thickenSvg} from '../../shared/svg-thickness.ts';
 import { activeDividers, dividerRect, interiorSize } from './interior.ts';
 import type {SvgArtwork} from '../../coaster/src/svg.ts';
@@ -28,7 +29,7 @@ export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: re
     if(sliding) body = s.t(body.subtract(extrude(track, 2.4, trackZ)));
     const entry = s.t(rect(2 * (p.radius + p.wall + 2), p.depth - 2 * p.wall + 1.6).translate([p.width / 2, 0]));
     if(sliding) body = s.t(body.subtract(extrude(entry, 5, trackZ)));
-    if (p.ribbed && !drawer) {
+    if (p.ribbed && !drawer && p.extTexture==='none') {
       const ribs = [];
       for (let x = -p.width / 2 + p.radius + 3; x <= p.width / 2 - p.radius - 3; x += 7) {
         for (const sign of [-1, 1]) ribs.push(extrude(s.t(rect(2, 1.2).translate([x, sign * (p.depth / 2 + 0.3)])), p.height - 4, 0));
@@ -67,7 +68,7 @@ export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: re
         body=s.t(s.t(body.add(foot)).translate([0,0,2.3]));
       }
     }
-    if(drawer && p.ribbed) { const ribs=[];for(let x=-p.width/2+p.radius+p.wall+3;x<p.width/2-p.radius-p.wall-3;x+=7)ribs.push(extrude(s.t(rect(2,1.2).translate([x,-p.depth/2+p.clearance/2-0.3])),trayHeight-6,p.wall+p.clearance));if(ribs.length)body=s.t(body.add(s.t(M.Manifold.union(ribs))));}
+    if(drawer && p.ribbed && p.extTexture==='none') { const ribs=[];for(let x=-p.width/2+p.radius+p.wall+3;x<p.width/2-p.radius-p.wall-3;x+=7)ribs.push(extrude(s.t(rect(2,1.2).translate([x,-p.depth/2+p.clearance/2-0.3])),trayHeight-6,p.wall+p.clearance));if(ribs.length)body=s.t(body.add(s.t(M.Manifold.union(ribs))));}
     if(drawer) {const notch=s.t(rect(Math.min(28,p.width/3),p.wall+3).translate([0,-p.depth/2]));const nh=Math.min(6,trayHeight-p.floor-2);body=s.t(body.subtract(extrude(notch,nh,p.height-p.wall-nh)));}
     // L'interfaccia d'impilamento appartiene all'involucro, non al cassetto.
     const drawerLift=drawer&&!p.gridfinity?2.3:0;
@@ -99,6 +100,7 @@ export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: re
       lid=s.t(lid.add(extrude(ring,2.5,lidZ-2.3)));
     }
     const artworkParts: Part[] = [], warnings: string[] = [];
+    const protectedFaces=validateDecorations(decorationInput).map(d=>d.face).filter((f):f is TextureFace=>f!=='lid');
     for (const d of validateDecorations(decorationInput)) {
       const onLid = d.face === 'lid';
       if(onLid && !hasLid && !drawer){warnings.push('Decorazione del coperchio conservata: attiva un coperchio per mostrarla.');continue;}
@@ -185,6 +187,9 @@ export function buildBox(M: ManifoldToplevel, input: Params, decorationInput: re
       lid=s.t(lid.translate([0,0,gridLift]));
       for(const part of artworkParts)for(let i=2;i<part.mesh.positions.length;i+=3)part.mesh.positions[i]+=gridLift;
     }
+    if(drawer){
+      sleeve=textureSolid(M,s,sleeve,outer,drawerLift+gridLift+p.wall+2,drawerLift+gridLift+p.height-4,p,['front','back',...protectedFaces]);
+    }else body=textureSolid(M,s,body,outer,bodyLift+gridLift+p.floor+1,bodyLift+gridLift+p.height-5,p,protectedFaces);
     const solids=[body,...(drawer?[sleeve]:[]),...(hasLid?[lid]:[])];
     for(const solid of solids)if(solid.status()!=='NoError'||solid.isEmpty())throw new Error('Geometria non valida: modifica le misure.');
     const parts:Part[]=[{id:'body',name:drawer?'Cassetto estraibile':'Corpo scatola',color:p.bodyColor,mesh:toMeshData(body)},

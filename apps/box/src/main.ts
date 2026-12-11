@@ -1,3 +1,4 @@
+import {textureControls} from '../../shared/texture-controls.ts';
 import { printerPlate, printerCenter, onPrinterChange } from '@bdl/brand';
 import {interiorEditor} from './interior-editor.ts';
 import {labelArtwork} from './label.ts';
@@ -6,11 +7,11 @@ import {receiveSvg} from '../../shared/svg-transfer.ts';
 let mountParts: import('@bdl/geometry').Part[] = [];
 import '@bdl/ui-kit/style.css';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { assemblyConnections, hasConnectionArtwork, loadManifold, type Part } from '@bdl/geometry';
+import { hasConnectionArtwork, loadManifold, type Part } from '@bdl/geometry';
 import { createViewer } from '@bdl/viewer';
 import { toSTL, to3MF, download } from '@bdl/export';
 import { zipSync } from 'fflate';
-import { connectionPicker, appShell, section, slider, segmented, toggle, colorPicker, button, iconButton, el, toast, panelFooter, readHashState, writeHashState, rafThrottle, ICONS } from '@bdl/ui-kit';
+import { connectionPicker, appShell, section, slider, segmented, toggle, colorPicker, button, iconButton, el, toast, panelFooter, readHashState, writeHashState, ICONS } from '@bdl/ui-kit';
 import { decorationEditor } from './editor.ts';
 import { validateDecorations, type Decoration } from './decoration.ts';
 import { buildBox } from './geometry.ts';
@@ -80,7 +81,9 @@ const labelSection=section('Targhetta frontale',el('label',{},'Cosa contiene il 
 controls.push(()=>{if(document.activeElement!==labelInput)labelInput.value=state.labelText;labelSizes.hidden=!state.labelText.trim();labelSection.hidden=state.model!=='drawer'||(state.gridfinity&&state.gridOutput==='grid');drawerHint.hidden=state.model!=='drawer';});
 const boxFields=section('Modello',models.root,stackLid.root,ribs.root,drawerHint);
 const measureFields=section('Misure esterne del corpo',customSize,range('height','Altezza del corpo',18,130),corners.root,radiusControl,el('p',{class:'bdl-hint'},'Piedi, coperchio e nervature possono aumentare l’ingombro. Le scatole che superano il piatto non vengono tagliate: riduci le celle o usa un piatto più grande.'));
-controls.push(()=>{gridDimensions.textContent=`Griglia ${state.gridColumns*42} × ${state.gridRows*42} mm · corpo scatola ${state.width} × ${state.depth} mm`;gridFields.hidden=!state.gridfinity;customSize.hidden=state.gridfinity;stackLid.root.hidden=state.model!=='stackable';radiusControl.hidden=state.radius===0;ribs.root.hidden=state.gridfinity;const gridOnly=state.gridfinity&&state.gridOutput==='grid';boxFields.hidden=gridOnly;measureFields.hidden=gridOnly;editor.root.hidden=gridOnly;});
+controls.push(()=>{gridDimensions.textContent=`Griglia ${state.gridColumns*42} × ${state.gridRows*42} mm · corpo scatola ${state.width} × ${state.depth} mm`;gridFields.hidden=!state.gridfinity;customSize.hidden=state.gridfinity;stackLid.root.hidden=state.model!=='stackable';radiusControl.hidden=state.radius===0;ribs.root.hidden=state.gridfinity||state.extTexture!=='none';const gridOnly=state.gridfinity&&state.gridOutput==='grid';boxFields.hidden=gridOnly;measureFields.hidden=gridOnly;editor.root.hidden=gridOnly;});
+const textures=textureControls(()=>state,patch=>{state=sanitize({...state,...patch});controls.forEach(c=>c());editor.sync();schedule();});
+controls.push(()=>{textures.sync();textures.root.hidden=state.gridfinity&&state.gridOutput==='grid';});
 const fitSection=section('Spessori e incastro',range('wall','Spessore pareti',2,4,0.2),range('floor','Spessore fondo',1.6,4,0.2),range('clearance','Gioco degli incastri per lato',0.15,0.5,0.05),el('p',{class:'bdl-hint'},'Prima prova una scatola piccola. Aumenta il gioco se cassetto o coperchio scorrono troppo stretti.'));
 let interiorTimer: ReturnType<typeof setTimeout>;
 const interior=interiorEditor(()=>state,patch=>{
@@ -95,7 +98,7 @@ const dividerSection=section('Divisori interni',dividers.root,interior.root,equa
 controls.push(()=>{const gridOnly=state.gridfinity&&state.gridOutput==='grid';fitSection.hidden=gridOnly;dividerSection.hidden=gridOnly;});
 shell.panel.append(
   section('Gridfinity',gridToggle.root,gridFields),boxFields,labelSection,measureFields,
-  fitSection,dividerSection,
+  fitSection,dividerSection,textures.root,
   editor.root,
   section('Piatti di stampa', range('plateWidth', 'Larghezza piatto', 100, 350), range('plateDepth', 'Profondità piatto', 100, 350), plateSelect, el('p', {class:'bdl-hint'}, 'Disposizione automatica: distanza e margine di 5 mm, con passaggio ai piatti successivi. Le posizioni manuali restano dove le scegli; controlla gli avvisi dopo aver modificato le misure.')),
   section('Anteprima e pezzi', segmented({ label: 'Vista', value: view, options: [{ value: 'closed', label: 'Chiusa' }, { value: 'open', label: 'Aperta' }, { value: 'print', label: 'Stampa' }], onChange: (v) => { view = v; show(); } }).root, pieceList, singleSTL),
@@ -142,15 +145,17 @@ function refreshLayout(refit = false) {
 }
 let cachedLabelText='',cachedLabel:ReturnType<typeof labelArtwork>|undefined;
 function labelDesign(){if(state.model!=='drawer'||!state.labelText.trim())return undefined;if(cachedLabelText!==state.labelText){cachedLabel=labelArtwork(state.labelText);cachedLabelText=state.labelText;}return cachedLabel;}
-function rebuild() {
-  try {
-    const result=buildBox(M,state,decorations,labelDesign());parts=result.parts;const connected=assemblyConnections(M,parts.filter(p=>!p.id.startsWith('art-front-label-')),state.connection);mountParts=parts.map(p=>connected.parts.find(q=>q.id===p.id)??p);geometryWarnings=[...result.warnings,...connected.warnings];
-    pieceList.replaceChildren(...parts.map(p=>{const b=button({label:p.name,size:'sm',onClick:()=>select(p.id)});b.dataset.part=p.id;return b;}));
-    exports.forEach(b=>b.disabled=false); refreshLayout(true);writeHashState(state,DEFAULTS);
-  }catch(error){parts=[];mountParts=[];layout={plates:[],oversized:[],warnings:[]};viewer.setParts([]);pieceList.replaceChildren();select('');exports.forEach(b=>b.disabled=true);shell.setStatus(error instanceof Error?error.message:'Geometria non valida','warn');}
-}
-const rebuildNextFrame = rafThrottle(rebuild);
-const schedule = () => { exports.forEach(b => b.disabled = true); singleSTL.disabled = true; shell.setStatus('Aggiorno il modello…', 'busy'); rebuildNextFrame(); };
+type BoxJob={id:number;params:Params;decorations:Decoration[];label?:ReturnType<typeof labelArtwork>};
+let revision=0,workerBusy=false,queued:BoxJob|undefined,textureTimer:ReturnType<typeof setTimeout>;
+const worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
+function failBuild(message:string){parts=[];mountParts=[];layout={plates:[],oversized:[],warnings:[]};viewer.setParts([]);pieceList.replaceChildren();select('');exports.forEach(b=>b.disabled=true);shell.setStatus(message,'warn');}
+function sendBuild(job:BoxJob){workerBusy=true;worker.postMessage(job);}
+function rebuild(){exports.forEach(b=>b.disabled=true);singleSTL.disabled=true;try{const job={id:++revision,params:{...state},decorations:structuredClone(decorations),label:labelDesign()};if(workerBusy)queued=job;else sendBuild(job);}catch(e){failBuild(String(e));}}
+worker.onmessage=e=>{workerBusy=false;const reply=e.data;if(reply.id===revision){if(reply.error)failBuild(reply.error);else{parts=reply.parts;mountParts=reply.mountParts;geometryWarnings=reply.warnings;
+ pieceList.replaceChildren(...parts.map(p=>{const b=button({label:p.name,size:'sm',onClick:()=>select(p.id)});b.dataset.part=p.id;return b;}));exports.forEach(b=>b.disabled=false);refreshLayout(true);writeHashState(state,DEFAULTS);}}
+ if(queued){const next=queued;queued=undefined;if(next.id===revision)sendBuild(next);}};
+worker.onerror=()=>{workerBusy=false;queued=undefined;failBuild('Ricarica la pagina per riavviare il modello.');};
+const schedule=()=>{revision++;exports.forEach(b=>b.disabled=true);singleSTL.disabled=true;shell.setStatus('Aggiorno il modello…','busy');clearTimeout(textureTimer);textureTimer=setTimeout(rebuild,160);};
 await receiveSvg(async file=>{const artwork=await importArtwork(file,180);decorations=validateDecorations([{id:1,face:state.model==='stackable'&&!state.stackLid?'front':'lid',mode:'inlay',split:false,size:20,u:0,v:0,angle:0,depth:.6,color:'#d4a429',artwork}]);editor.sync();});
 controls.forEach(c=>c()); rebuild();
 
