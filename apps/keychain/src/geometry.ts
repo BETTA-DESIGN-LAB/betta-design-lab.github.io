@@ -81,11 +81,12 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={}) {
  let cy=p.ringType==='internal'?edgeY-p.hole/2-p.ringWall:edgeY+p.hole/2;
  if(p.model==='music'||p.ringType==='external'){
   const origin:[number,number]=[(bb.min[0]+bb.max[0])/2,(bb.min[1]+bb.max[1])/2],a=p.ringAngle*Math.PI/180,dir:[number,number]=[Math.cos(a),Math.sin(a)];let distance=0;
-  for(const polygon of base.toPolygons())for(let i=0;i<polygon.length;i++){
+  const perimeter=p.ringType==='internal'?s.t(base.offset(-(p.hole/2+p.ringWall),'Round',2,48)):base;
+  for(const polygon of perimeter.toPolygons())for(let i=0;i<polygon.length;i++){
    const v=polygon[i],w=polygon[(i+1)%polygon.length],sx=w[0]-v[0],sy=w[1]-v[1],qx=v[0]-origin[0],qy=v[1]-origin[1],cross=dir[0]*sy-dir[1]*sx;
    if(Math.abs(cross)<1e-9)continue;const t=(qx*sy-qy*sx)/cross,u=(qx*dir[1]-qy*dir[0])/cross;if(t>=0&&u>=0&&u<=1)distance=Math.max(distance,t);
   }
-  distance+=p.ringType==='internal'?-(p.hole/2+p.ringWall):p.hole/2;
+  if(p.ringType==='external')distance+=p.hole/2;
   cx=origin[0]+dir[0]*distance;cy=origin[1]+dir[1]*distance;
  }
  const ring=s.t(s.t(C.circle(p.hole/2+p.ringWall,64)).translate([cx,cy]));if(p.loop&&p.ringType==='external')base=s.t(base.add(ring));
@@ -157,6 +158,6 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={}) {
 
  parts.unshift({id:'base',name:svgBody&&p.svgOffset===0?'SVG':'Base',color:p.baseColor,mesh:toMeshData(body)});
  if(hasInitial&&p.shape==='svg'){const supported=initialSupports(M,s,p,parts,base);return {...supported,warnings};}
- return {parts,printParts:parts,warnings};
+ return {parts,printParts:parts,warnings,ring:p.loop?{center:[cx,cy,p.thickness] as [number,number,number],origin:[(bb.min[0]+bb.max[0])/2,(bb.min[1]+bb.max[1])/2] as [number,number]}:undefined};
  }finally{s.free();}
 }
