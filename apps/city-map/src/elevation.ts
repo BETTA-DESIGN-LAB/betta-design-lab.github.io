@@ -1,11 +1,13 @@
-import {bbox,type Area} from './data.ts';
-export interface Elevation {steps:number;metres:number[]}
+import {bbox,type Area,type Element} from './data.ts';
+import {urbanGround} from './urban-ground.ts';
+export interface Elevation {steps:number;metres:number[];urbanCorrection?:number}
 export const TERRAIN_SOURCE='Terrain Tiles · https://registry.opendata.aws/terrain-tiles/';
 const worldSize=256*2**14;
 const pixel=(lat:number,lon:number)=>[(lon+180)/360*worldSize,
   (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*worldSize/2];
-export async function fetchElevation(area:Area,signal:AbortSignal):Promise<Elevation>{
-  const [south,west,north,east]=bbox(area),steps=32;
+export async function fetchElevation(area:Area,signal:AbortSignal,buildings:Element[]=[]):Promise<Elevation>{
+  const context:Area=buildings.length?{...area,aspect:'square',span:Math.max(900,area.span+600)}:area;
+  const [south,west,north,east]=bbox(context),steps=buildings.length?64:32;
   const [left,top]=pixel(north,west),[right,bottom]=pixel(south,east);
   const tiles=new Map<string,ImageData>();
   const jobs:Promise<void>[]=[];
@@ -35,5 +37,14 @@ export async function fetchElevation(area:Area,signal:AbortSignal):Promise<Eleva
     metres.push((1-v)*((1-u)*height(x0,y0)+u*height(x0+1,y0))+
       v*((1-u)*height(x0,y0+1)+u*height(x0+1,y0+1)));
   }
-  return {steps,metres};
+  const cleaned=urbanGround({steps,metres},context,buildings);
+  if(context===area)return cleaned;
+  const [s,w,n,e]=bbox(area),grid=steps+1;
+  const sample=(lat:number,lon:number)=>{
+    const x=(lon-west)/(east-west)*steps,y=(lat-south)/(north-south)*steps,ix=Math.min(steps-1,Math.max(0,Math.floor(x))),iy=Math.min(steps-1,Math.max(0,Math.floor(y))),u=x-ix,v=y-iy,a=iy*grid+ix;
+    return (1-v)*((1-u)*cleaned.metres[a]+u*cleaned.metres[a+1])+v*((1-u)*cleaned.metres[a+grid]+u*cleaned.metres[a+grid+1]);
+  };
+  const result:number[]=[];
+  for(let row=0;row<=32;row++)for(let col=0;col<=32;col++)result.push(sample(s+(n-s)*row/32,w+(e-w)*col/32));
+  return {steps:32,metres:result,urbanCorrection:cleaned.urbanCorrection};
 }

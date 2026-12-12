@@ -1,3 +1,4 @@
+import './test-ring-terrain.ts';
 import './test-texture-box-art.ts';
 import './test-exterior-textures.ts';
 import './test-desk-logo.ts';
