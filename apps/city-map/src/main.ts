@@ -457,8 +457,8 @@ async function loadTerrain(){
   const timeout=setTimeout(()=>current.abort(),10000);
   shell.setStatus('Carico le altitudini…','busy');
   try{
-    const next=await fetchElevation(selectedArea(),current.signal);
-    if(terrainRequest===current)altitudes=next;
+    const next=await fetchElevation(selectedArea(),current.signal,data);
+    if(terrainRequest===current){altitudes=next;if(next.urbanCorrection)terrainNotice='Terreno urbano filtrato dai rilievi degli edifici: quote stimate dal contesto.';}
   }catch{
     if(terrainRequest===current)terrainNotice='Altitudini indisponibili. Base piana.';
   }finally{
