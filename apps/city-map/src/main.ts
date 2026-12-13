@@ -5,7 +5,7 @@ import {createViewer} from '@bdl/viewer';
 import {download,toSTL,to3MF} from '@bdl/export';
 import {zipSync,strToU8} from 'fflate';
 import {appShell,button,colorPicker,el,iconButton,ICONS,panelFooter,section,slider,toggle,readHashState,writeHashState} from '@bdl/ui-kit';
-import {ATTRIBUTION,FLORENCE,extent,areaQuery,fetchArea,parseData,type Area,type Element,type Point} from './data.ts';
+import {ATTRIBUTION,FLORENCE,LAT_METRES,lonMetres,extent,areaQuery,fetchArea,parseData,type Area,type Element,type Point} from './data.ts';
 import {mapPicker} from './map.ts';
 import {modelDefaults,type Settings,type Result} from './geometry.ts';
 import {dimensions} from './dimensions.ts';
@@ -37,9 +37,24 @@ for(const key of colorKeys)if(!/^#[0-9a-f]{6}$/i.test(settings[key]))settings[ke
 let terrain=saved.terrain,altitudes:Elevation|undefined,terrainRequest:AbortController|undefined,terrainNotice='';
 let previewPart:'map'|'stand'|'mount'|'tray'='map',showDimensions=true;
 let route:Point[][]=[];
+let keepMarkerView=false;
+let markerDraft:readonly [number,number,number]|undefined;
 const shell=appShell({title:'Mappe 3D',intro:'Scegli un quartiere e trasformalo in un plastico da stampare.'});
 const quotes=dimensions(shell.stage);
-const viewer=createViewer(shell.stage,{smoothView:true,fitPadding:1.12,onProject:quotes.update});
+const viewer=createViewer(shell.stage,{smoothView:true,fitPadding:1.12,fitPlate:()=>false,onProject:quotes.update,
+  dragHandles:()=>previewPart==='map'&&settings.marker&&result?.primaryMarkerAnchor?[{
+    id:'map-marker',label:'Sposta segnaposto',radius:6,
+    position:markerDraft??[result.primaryMarkerAnchor[0],result.primaryMarkerAnchor[1],result.primaryMarkerAnchor[2]+(result.tray?result.trayFloor:0)]
+  }]:[],
+  onMoveHandle:(_id,point,finished)=>{
+    markerDraft=point;
+    if(!finished)return;
+    markerDraft=undefined;
+    const scale=settings.size/area.span;
+    const location={lat:area.lat+point[1]/(LAT_METRES*scale),lon:area.lon+point[0]/(lonMetres(area.lat)*scale)};
+    commitPin(picker.valid(location)?location:undefined);
+  }
+});
 const worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
 let data:Element[]|undefined,result:Result|undefined,request:AbortController|undefined,revision=0;
 let timer:ReturnType<typeof setTimeout>|undefined,working=false,pending=false;
@@ -47,13 +62,16 @@ const summary=el('p',{class:'bdl-hint'});
 const coverage=el('p',{class:'bdl-hint','aria-live':'polite'});
 const lat=el('input',{type:'number',class:'bdl-text-input',step:'any','aria-label':'Latitudine'});
 const lon=el('input',{type:'number',class:'bdl-text-input',step:'any','aria-label':'Longitudine'});
-const picker=mapPicker(point=>move(point),point=>{
+function commitPin(point?:Point){
   if(!point){pinHint.textContent='Scegli un punto all’interno della sagoma, lontano dal bordo.';return;}
+  keepMarkerView=true;
   settings={...settings,marker:true,markerPosition:point.lat.toFixed(6)+','+point.lon.toFixed(6)};
+  schedule();
   switches.get('marker')?.set(true);syncControls();
   setPlacement(false);
-  syncPin();schedule();
-});
+  syncPin();
+}
+const picker=mapPicker(point=>move(point),commitPin);
 const pinHint=el('p',{class:'bdl-hint','aria-live':'polite'});
 let placingPin=false;
 const locatePin=button({label:'Posiziona segnaposto',onClick:()=>setPlacement(!placingPin)});
@@ -64,11 +82,11 @@ function setPlacement(value:boolean){
   else syncPin();
 }
 function syncPin(){
-  const point=settings.marker?(result?result.primaryMarker:pins(settings.markerPosition)[0]??area):undefined;
+  const point=settings.marker?(result?.primaryMarker??pins(settings.markerPosition)[0]??area):undefined;
   picker.setMarker(point);
   if(placingPin)return;
   locatePin.textContent=settings.marker?'Sposta segnaposto':'Posiziona segnaposto';
-  pinHint.textContent=point?(picker.valid(point)?'Segnaposto · '+point.lat.toFixed(6)+', '+point.lon.toFixed(6):
+  pinHint.textContent=point?(picker.valid(point)?'Trascina il punto sulla mappa o usa la presa nell’anteprima 3D. Segnaposto · '+point.lat.toFixed(6)+', '+point.lon.toFixed(6):
     'Il segnaposto è fuori dalla sagoma. Scegli una nuova posizione.'):'';
 }
 picker.root.addEventListener('keydown',event=>{if(event.key==='Escape'&&placingPin){setPlacement(false);locatePin.focus();}});
@@ -95,6 +113,7 @@ function syncArea(){
   writeHashState({...area,...settings,terrain},defaults);
 }
 function invalidateArea(){
+  keepMarkerView=false;markerDraft=undefined;
   request?.abort();request=undefined;terrainRequest?.abort();terrainRequest=undefined;altitudes=undefined;terrainNotice='';
   revision++;pending=false;clearTimeout(timer);quotes.setBox(undefined);previewPart='map';supportView.hidden=true;supportDownload.hidden=true;trayView.hidden=true;trayDownload.hidden=true;markerDownload.hidden=true;mountView.hidden=true;mountDownload.hidden=true;
   generate.disabled=false;data=undefined;result=undefined;coverage.textContent='';
@@ -367,9 +386,10 @@ function assembledParts(model:Result){
 }
 function showModel(){
   if(!result)return;
+  viewer.setMoveEnabled(previewPart==='map'&&!!result.primaryMarkerAnchor);
   const accessory=previewPart==='stand'?result.stand:previewPart==='mount'?result.mount:previewPart==='tray'?result.tray:undefined;
   const shown=accessory?(previewPart==='tray'?result.trayPreview??[accessory]:[accessory]):assembledParts(result);
-  viewer.setParts(shown,{refit:true});quotes.setBox(bounds(shown));
+  viewer.setParts(shown,{refit:!keepMarkerView});keepMarkerView=false;quotes.setBox(bounds(shown));
   supportView.textContent=previewPart==='stand'?'Mappa':'Supporto';
   mountView.textContent=previewPart==='mount'?'Mappa':'Fissaggio';
   trayView.textContent=previewPart==='tray'?'Mappa':'Base';

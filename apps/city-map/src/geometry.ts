@@ -22,7 +22,7 @@ export interface Settings extends Partial<typeof modelDefaults> {
   size:number;base:number;relief:number;fallback:number;roads:boolean;water:boolean;green:boolean;
 }
 export interface Result {
-  parts:Part[];solid:Part;markers?:Part;placedMarkers?:Part;primaryMarker?:Point;markerAdjusted:number;markerSkipped:number;tray?:Part;trayPreview?:Part[];trayFloor:number;stand?:Part;mount?:Part;changes:number[];width:number;depth:number;counts:{height:number;levels:number;estimate:number;omitted:number;detached:number}
+  parts:Part[];solid:Part;markers?:Part;placedMarkers?:Part;primaryMarker?:Point;primaryMarkerAnchor?:[number,number,number];markerAdjusted:number;markerSkipped:number;tray?:Part;trayPreview?:Part[];trayFloor:number;stand?:Part;mount?:Part;changes:number[];width:number;depth:number;counts:{height:number;levels:number;estimate:number;omitted:number;detached:number}
 }
 function nearestGround(section:CrossSection,[x,y]:Vec2):Vec2|undefined{
   let inside=false,best:Vec2|undefined,minDistance=Infinity;
@@ -317,7 +317,7 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
     const debris=detached.length?t(M.Manifold.union(detached)):undefined;
     const sockets:Manifold[]=[],markerPositions:Array<[number,number,number]>=[];
     const modelTop=model.boundingBox().max[2]+1;
-    let primaryMarker:Point|undefined;
+    let primaryMarker:Point|undefined,primaryMarkerAnchor:[number,number,number]|undefined;
     let markerAdjusted=0,markerSkipped=0;
     if(mapPins.length){
       const markerClearance=6.5;
@@ -340,7 +340,7 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
         const hole=extrude(t(t(C.circle(MARKER_SOCKET_RADIUS,48)).translate([x,y])),modelTop-bottom,bottom);
         sockets.push(t(recess.add(hole)));
         markerPositions.push([x,y,z]);
-        if(requested===primaryPin)primaryMarker={lat:area.lat+y/(LAT_METRES*scale),lon:area.lon+x/(lonMetres(area.lat)*scale)};
+        if(requested===primaryPin){primaryMarker={lat:area.lat+y/(LAT_METRES*scale),lon:area.lon+x/(lonMetres(area.lat)*scale)};primaryMarkerAnchor=[x,y,z];}
       }
     }
     const socketCuts=sockets.length?t(M.Manifold.union(sockets)):undefined;
@@ -354,6 +354,7 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
     let markers:Part|undefined,placedMarkers:Part|undefined;
     if(markerPositions.length){
       const marker=markerMesh(M,scope,p.markerShape,captions?.marker);
+      if(primaryMarkerAnchor)primaryMarkerAnchor[2]+=marker.boundingBox().max[2];
       const forPrint=t(t(marker.rotate([180,0,0])).translate([0,0,marker.boundingBox().max[2]]));
       const count=markerPositions.length,columns=Math.min(4,count);
       const packed=markerPositions.map((_,i)=>t(forPrint.translate([14*(i%columns),14*Math.floor(i/columns),0])));
@@ -424,7 +425,7 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
       });
     }
     const trayBox=trayBody?.boundingBox()??box;
-    return {parts,solid:part('map','Mappa urbana',p.groundColor,model),markers,placedMarkers,primaryMarker,markerAdjusted,markerSkipped,tray,trayPreview,trayFloor:tray?trayFloor:0,stand,mount,changes,
+    return {parts,solid:part('map','Mappa urbana',p.groundColor,model),markers,placedMarkers,primaryMarker,primaryMarkerAnchor,markerAdjusted,markerSkipped,tray,trayPreview,trayFloor:tray?trayFloor:0,stand,mount,changes,
       width:Math.max(box.max[0],trayBox.max[0])-Math.min(box.min[0],trayBox.min[0]),
       depth:Math.max(box.max[1],trayBox.max[1])-Math.min(box.min[1],trayBox.min[1]),counts};
   } finally {scope.free();}

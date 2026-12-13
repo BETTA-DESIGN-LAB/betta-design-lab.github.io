@@ -60,25 +60,32 @@ export function mapPicker(move:(point:Point)=>void,place:(point?:Point)=>void) {
     drawMarker();
   };
   new ResizeObserver(draw).observe(map);
-  let drag:{x:number;y:number}|undefined;
+  let drag:{x:number;y:number;marker:boolean}|undefined;
+  const pointAt=(e:PointerEvent)=>{
+    const rect=map.getBoundingClientRect();
+    return locationAt(center[0]+e.clientX-rect.left-rect.width/2,center[1]+e.clientY-rect.top-rect.height/2,n);
+  };
   map.addEventListener('pointerdown',e=>{
     if(!selected||e.button!==0)return;
-    drag={x:e.clientX,y:e.clientY};map.setPointerCapture(e.pointerId);
+    const rect=map.getBoundingClientRect(),at=position&&valid(position)?world(position,n):undefined;
+    const onMarker=!!at&&Math.hypot(e.clientX-rect.left-(at[0]-center[0]+rect.width/2),e.clientY-rect.top-(at[1]-center[1]+rect.height/2))<=16;
+    drag={x:e.clientX,y:e.clientY,marker:onMarker};map.setPointerCapture(e.pointerId);
+    if(onMarker)e.preventDefault();
   });
   map.addEventListener('pointermove',e=>{
-    if(drag&&!placing)tiles.style.transform='translate('+(e.clientX-drag.x)+'px,'+(e.clientY-drag.y)+'px)';
+    if(drag&&(drag.marker||placing)){const point=pointAt(e);if(valid(point)){draft=point;drawMarker();}}
+    else if(drag)tiles.style.transform='translate('+(e.clientX-drag.x)+'px,'+(e.clientY-drag.y)+'px)';
   });
   map.addEventListener('pointerup',e=>{
     if(!drag)return;
-    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    drag=undefined;tiles.style.transform='';
-    if(placing){
-      const rect=map.getBoundingClientRect();
-      const point=locationAt(center[0]+e.clientX-rect.left-rect.width/2,center[1]+e.clientY-rect.top-rect.height/2,n);
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y,movingMarker=drag.marker;
+    drag=undefined;draft=undefined;tiles.style.transform='';
+    if(placing||movingMarker){
+      const point=pointAt(e);drawMarker();
       place(valid(point)?point:undefined);
     }else if(Math.hypot(dx,dy)>3)move(locationAt(center[0]-dx,center[1]-dy,n));
   });
-  map.addEventListener('pointercancel',()=>{drag=undefined;tiles.style.transform='';});
+  map.addEventListener('pointercancel',()=>{drag=undefined;draft=undefined;tiles.style.transform='';drawMarker();});
   map.addEventListener('keydown',e=>{
     if(placing&&e.key==='Enter'){
       e.preventDefault();const point=draft??position??selected;place(point&&valid(point)?point:undefined);return;
