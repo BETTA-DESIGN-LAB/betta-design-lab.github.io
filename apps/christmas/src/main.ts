@@ -1,3 +1,4 @@
+import {eyeletAngle,type EyeletInfo} from '../../shared/eyelet.ts';
 import { printerPlate, printerCenter, onPrinterChange } from '@bdl/brand';
 import {receiveSvg} from '../../shared/svg-transfer.ts';
 import '@bdl/ui-kit/style.css';
@@ -17,10 +18,11 @@ import {readSymbols,symbolForPart,type SymbolSettings} from './decorations.ts';
 const shell=appShell({title:'Natale',intro:'Piccole decorazioni, grandi ricordi. Crea palline e ornamenti da regalare.'});
 let state=sanitize(readHashState(DEFAULTS)),extra:SvgArtwork|undefined,parts:Part[]=[],mounted:Part[]=[],shown:Part[]=[],view='assembled',plate=0,plateSize=256,selected:string|null=null,pinned:Placements={},lastValid={...state};
 const drafts:Partial<Record<Params['model'],PositionDraft>>={},layouts:Partial<Record<Params['model'],Placements>>={};
+let ringInfo:EyeletInfo|undefined,ringDraft:readonly [number,number,number]|undefined;
 let connectionWarnings:string[]=[];
 let revision=0,busy=false,dragging=false,held:WorkerReply|undefined,queued:BuildRequest|undefined;
 type BuildRequest={id:number;state:Params;design:Design};
-type WorkerReply={id:number;ok:boolean;parts:Part[];mounted:Part[];warnings:string[];connectionWarnings?:string[];adjustments?:{x?:number;y?:number};error?:string};
+type WorkerReply={ring?:EyeletInfo;id:number;ok:boolean;parts:Part[];mounted:Part[];warnings:string[];connectionWarnings?:string[];adjustments?:{x?:number;y?:number};error?:string};
 const worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
 const symbolAssets=new Map<string,SvgArtwork>(),iconCache=new Map<string,SvgArtwork>();let openedSymbol='';
 function artworkFor(item:SymbolSettings){
@@ -28,7 +30,7 @@ function artworkFor(item:SymbolSettings){
  const icon=KEY_ICONS.find(i=>i[0]===item.icon);if(!icon)return undefined;
  const filled=item.filled&&/[zZ]/.test(icon[3]),key=item.icon+':'+filled;
  let artwork=iconCache.get(key);
- if(!artwork){let svg=keyIconSvg(icon[3]);if(filled)svg=svg.replace('fill="none"','fill="#000" fill-rule="evenodd"');artwork=parseSvg(svg.replaceAll('currentColor','#000'),icon[1]);iconCache.set(key,artwork);}
+ if(!artwork){const svg=keyIconSvg(icon[3],filled);artwork=parseSvg(svg.replaceAll('currentColor','#000'),icon[1]);iconCache.set(key,artwork);}
  return artwork;
 }
 function updateSymbol(id:string,patch:Partial<SymbolSettings>){set('symbols',JSON.stringify(readSymbols(state.symbols).map(item=>item.id===id?{...item,...patch}:item)));}
@@ -48,7 +50,7 @@ function duplicateSymbol(id:string){
  const added=readSymbols(state.symbols).find(x=>!before.has(x.id));
  if(added){updateSymbol(added.id,{...item,id:added.id,x:Math.min(80,item.x+5),y:Math.min(80,item.y+5)});paint();}
 }
-const viewer=createViewer(shell.stage,{smoothView:true,dragGroup:id=>view==='assembled'?(id.startsWith('text-')?'text-':symbolForPart(state.symbols,id)?.id??(id.startsWith('symbol-')?'symbol-':id)):id,onDragState:active=>{dragging=active;if(!active&&held){const reply=held;held=undefined;receive(reply);}},fitPlate:()=>view!=='assembled',movePlane:()=>view==='assembled'&&state.model!=='flat'?'xz':'xy',canMovePart:id=>view!=='assembled'||id.startsWith('text-')||id.startsWith('symbol-'),onSelectPart:id=>{selected=id;refreshActions();},onMovePart:(id,dx,dy)=>{if(view==='assembled'){
+const viewer=createViewer(shell.stage,{smoothView:true,dragHandles:()=>view==='assembled'&&state.loop&&ringInfo?[{id:'ring',label:state.model==='sphere'?'Ruota occhiello':'Sposta occhiello',position:ringDraft??ringInfo.center,radius:state.hole/2+3}]:[],onMoveHandle:(_id,point,finished)=>{ringDraft=point;if(finished&&ringInfo){const angle=eyeletAngle(point,ringInfo.origin,ringInfo.angleOffset??0);ringDraft=undefined;set('loopAngle',angle);clearTimeout(timer);rebuild();paint();}},dragGroup:id=>view==='assembled'?(id.startsWith('text-')?'text-':symbolForPart(state.symbols,id)?.id??(id.startsWith('symbol-')?'symbol-':id)):id,onDragState:active=>{dragging=active;if(!active&&held){const reply=held;held=undefined;receive(reply);}},fitPlate:()=>view!=='assembled',movePlane:()=>view==='assembled'&&state.model!=='flat'?'xz':'xy',canMovePart:id=>view!=='assembled'||id.startsWith('text-')||id.startsWith('symbol-'),onSelectPart:id=>{selected=id;refreshActions();},onMovePart:(id,dx,dy)=>{if(view==='assembled'){
  const item=symbolForPart(state.symbols,id);
  if(item){updateSymbol(item.id,{x:item.x+dx,y:item.y+dy});openedSymbol=item.id;clearTimeout(timer);rebuild();paint();return;}
  const symbol=id.startsWith('symbol-');state=sanitize({...state,[symbol?'extraX':'x']:state[symbol?'extraX':'x']+dx,[symbol?'extraY':'y']:state[symbol?'extraY':'y']+dy});revision++;clearTimeout(timer);rebuild();paint();
@@ -71,7 +73,7 @@ function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsEle
  if(c.text)personal.append(range('scale','Dimensione scritta',20,200,1,'%'));
  if(state.model==='flat'&&c.text)personal.append(toggle({label:'Scritta dentro la sagoma',value:state.containText,onChange:v=>set('containText',v)}).root,el('p',{class:'bdl-hint'},'Attivo: adatta tutta la scritta al bordo. Disattivo: puoi farla uscire dalla sagoma.'));
  const file=el('input',{type:'file',accept:'.svg,image/svg+xml','aria-label':'Aggiungi SVG',onChange:async()=>{try{const f=file.files?.[0];if(!f)return;if(f.size>10_000_000)throw new Error('SVG troppo grande: massimo 10 MB.');addSymbol(parseSvg(await f.text(),f.name));}catch(e){toast(String(e));}finally{file.value='';}}});personal.append(file);
- const icons=el('div',{class:'bdl-key-icon-grid'});for(const icon of KEY_ICONS)icons.append(button({label:icon[1],icon:keyIconSvg(icon[3]),onClick:()=>addSymbol(parseSvg(keyIconSvg(icon[3]).replace('currentColor','#000'),icon[1]),icon[0])}));personal.append(el('details',{'data-section':'icons'},el('summary',{},'Aggiungi un’icona'),icons));
+ const icons=el('div',{class:'bdl-key-icon-grid'});for(const icon of KEY_ICONS)icons.append(button({label:icon[1],icon:keyIconSvg(icon[3]),onClick:()=>addSymbol(parseSvg(keyIconSvg(icon[3]).replaceAll('currentColor','#000'),icon[1]),icon[0])}));personal.append(el('details',{'data-section':'icons'},el('summary',{},'Aggiungi un’icona'),icons));
  readSymbols(state.symbols).forEach((item,index)=>{
   const label='Icona '+(index+1),row=el('details',{'data-section':item.id},el('summary',{},label+' · '+item.name));
   const libraryIcon=KEY_ICONS.find(i=>i[0]===item.icon);
@@ -84,7 +86,7 @@ function paint(){const open=new Set([...controls.querySelectorAll<HTMLDetailsEle
   personal.append(row);
  });
  if(extra)personal.append(el('p',{},extra.name??'Simbolo'),button({label:'Rimuovi simbolo',onClick:()=>{extra=undefined;revision++;paint();rebuild();}}));personal.append(el('p',{class:'bdl-hint'},state.model==='flat'?'Trascina scritte e simboli nella vista dall’alto.':'Trascina scritte e simboli nella vista frontale. Le scritte seguono la superficie del modello.'));controls.append(personal);
- const dimensions=section('Dimensioni',...(state.model==='tree3d'?[range('treeHeight','Altezza corpo',60,280),range('treeDiameter','Diametro alla base',35,160)]:[range('size','Dimensione',35,160),state.model==='flat'?range('thickness','Spessore',2,6,.2):range('wall','Parete',1.2,3,.2)]),toggle({label:'Anello per appendere',value:state.loop,onChange:v=>{set('loop',v);paint();}}).root,state.loop?range('hole','Foro del filo',2,7,.5):null);controls.append(dimensions);
+ const dimensions=section('Dimensioni',...(state.model==='tree3d'?[range('treeHeight','Altezza corpo',60,280),range('treeDiameter','Diametro alla base',35,160)]:[range('size','Dimensione',35,160),state.model==='flat'?range('thickness','Spessore',2,6,.2):range('wall','Parete',1.2,3,.2)]),toggle({label:'Anello per appendere',value:state.loop,onChange:v=>{set('loop',v);paint();}}).root,state.loop?range('hole','Foro del filo',2,7,.5):null,state.loop?range('loopAngle',state.model==='flat'?'Anello lungo il bordo':state.model==='tree3d'&&state.treeStar?'Orientamento stella e anello':'Orientamento dell’anello',-180,180,1,'°'):null);controls.append(dimensions);
  const details=el('details',{'data-section':'advanced'},el('summary',{},'Personalizzazione avanzata'));
  if(c.decoration)details.append(section('Finitura',segmented({label:'Tecnica',value:state.mode,options:[{value:'relief',label:'Rilievo'},{value:'inlay',label:'Intarsio'},{value:'engrave',label:'Incisione'}],onChange:v=>{set('mode',v);paint();}}).root,c.depth?range('relief',state.mode==='engrave'?'Profondità incisione':state.mode==='inlay'?'Profondità intarsio':'Altezza rilievo',.4,state.model==='tree3d'?1.6:state.model==='flat'?Math.min(1.6,state.thickness-.8):Math.min(1.6,state.wall*.6),.1):null));
  if(c.text)details.append(section('Scritta',range('x','Destra / sinistra',-80,80),range('y','Alto / basso',-80,80),range('angle','Rotazione scritta',-180,180,1,'°')));
@@ -123,7 +125,7 @@ function receive(reply:WorkerReply){
  if(dragging){held=reply;return;}
  shell.stage.setAttribute('aria-busy','false');
  if(!reply.ok){shell.setStatus(reply.error??'Modifica la posizione della decorazione.','warn');return;}
- const changed=state.model!==lastValid.model,resizeTree=state.model==='tree3d'&&['treeHeight','treeDiameter','treeStar','starSize'].some(k=>state[k]!==lastValid[k]);if(reply.adjustments){state=sanitize({...state,...reply.adjustments});if(Object.keys(reply.adjustments).length)paint();}parts=reply.parts;mounted=reply.mounted;connectionWarnings=reply.connectionWarnings??[];lastValid={...state};if(!mounted.some(p=>p.id===selected))selected=null;
+ const changed=state.model!==lastValid.model,resizeTree=state.model==='tree3d'&&['treeHeight','treeDiameter','treeStar','starSize'].some(k=>state[k]!==lastValid[k]);if(reply.adjustments){state=sanitize({...state,...reply.adjustments});if(Object.keys(reply.adjustments).length)paint();}ringInfo=reply.ring;parts=reply.parts;mounted=reply.mounted;connectionWarnings=reply.connectionWarnings??[];lastValid={...state};if(!mounted.some(p=>p.id===selected))selected=null;
  writeHashState(state,DEFAULTS);exports.forEach(b=>b.disabled=false);display(changed||resizeTree);if(changed)viewer.setView(state.model!=='flat'?'front':'top');
  const packed=arrange(mounted,...printerPlate(plateSize,plateSize),pinned),b=bounds(parts),messages=[...reply.warnings,...(view==='separate'?connectionWarnings:[]),...packed.warnings,...(packed.oversized.length?['Un pezzo supera il piatto: scegli un piatto più grande o riduci la misura.']:[])];
  shell.setStatus(messages.join(' ')||`${(b.max[0]-b.min[0]).toFixed(1)} × ${(b.max[1]-b.min[1]).toFixed(1)}${state.model==='tree3d'?' × '+(b.max[2]-b.min[2]).toFixed(1):''} mm · ${parts.length} ${parts.length===1?'pezzo':'pezzi'}`,messages.length?'warn':'ok');

@@ -1,3 +1,4 @@
+import type {EyeletInfo} from '../../shared/eyelet.ts';
 import {Scope,toMeshData,type ManifoldToplevel,type Manifold,type CrossSection,type Part,type Vec2} from '@bdl/geometry';
 import {thickenSvg} from '../../shared/svg-thickness.ts';
 import {artworkSection} from '../../shared/artwork-geometry.ts';
@@ -29,7 +30,7 @@ export function treeRadius(p:Params,z:number,angle:number){
 
 export function buildTree(M:ManifoldToplevel,p:Params,design:Design,seated=false){
  const s=new Scope(),G=M.Manifold,C=M.CrossSection,parts:Part[]=[],warnings:string[]=[];
- const adjustments:{x?:number;y?:number}={};
+ const adjustments:{x?:number;y?:number}={};let ringInfo:EyeletInfo|undefined;
  const H=p.treeHeight,R=p.treeDiameter/2,center=H*.43;
  try{
  const ringCount=p.treeStyle==='waves'?p.treeTiers*40:Math.max(96,p.treeTiers*24),segments=p.treeStyle==='waves'?192:Math.max(144,p.treeRibs*12);
@@ -124,14 +125,14 @@ export function buildTree(M:ManifoldToplevel,p:Params,design:Design,seated=false
  if(p.loop){
   // Il peso grava sul corpo, non sulla stella rimovibile. Anello sul retro,
   // perpendicolare alla stella, senza alterare la vista frontale.
-  const y=2.9+p.hole/2,z=H-4;
+  const y=2.9+p.hole/2,z=H-4,a=p.loopAngle*Math.PI/180;ringInfo={center:[y*Math.cos(a),y*Math.sin(a),z],origin:[0,0]};
   const ring=s.t(s.t(s.t(s.t(C.circle(p.hole/2+1.6,64)).extrude(3.2)).rotate([90,0,90])).translate([-1.6,y,z]));
   const hole=s.t(s.t(s.t(G.cylinder(8,p.hole/2,p.hole/2,48)).rotate([0,90,0])).translate([-4,y,z]));
-  body=s.t(s.t(body.add(ring)).subtract(hole));
+  body=s.t(s.t(body.add(s.t(ring.rotate([0,0,p.loopAngle-90])))).subtract(s.t(hole.rotate([0,0,p.loopAngle-90]))));
  }
  add(body,'tree','Alberello · '+({spiral:'Spirale',waves:'Onde morbide',ribs:'Coste verticali',mixed:'Liscio + spirale'}[p.treeStyle]),p.baseColor);
- if(topper)add(topper,'tree-star','Stella con innesto',p.starColor);
+ if(topper){if(p.loop)topper=s.t(topper.rotate([0,0,p.loopAngle-90]));add(topper,'tree-star','Stella con innesto',p.starColor);}
  if(seated&&drawings.length&&p.mode!=='engrave')warnings.push('Le decorazioni separate hanno una piccola sede sul corpo. Controlla l’orientamento e i supporti nello slicer.');
- return {parts,warnings:[...new Set(warnings)],adjustments};
+ return {parts,warnings:[...new Set(warnings)],adjustments,ring:ringInfo};
  }finally{s.free();}
 }
