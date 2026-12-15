@@ -37,7 +37,7 @@ function paint(){
  el('p',{class:'bdl-hint'},'Testo, SVG e icona possono stare insieme. Trascinali nell’anteprima dell’impronta; il timbro viene specchiato automaticamente.'));
  const file=el('input',{type:'file',accept:'.svg,image/svg+xml','aria-label':'Aggiungi SVG al timbro',onChange:async()=>{try{const f=file.files?.[0];if(f)await loadSvg(f);}catch(e){toast(String(e));}finally{file.value='';}}});
  const icons=el('div',{class:'bdl-key-icon-grid'});
- for(const icon of KEY_ICONS)icons.append(button({label:icon[1],icon:keyIconSvg(icon[3]),onClick:()=>{extra=parseSvg(keyIconSvg(icon[3]).replace('currentColor','#000'),icon[1]);controls.querySelector('details[data-section="icons"]')?.removeAttribute('open');invalidate();paint();rebuild();}}));
+ for(const icon of KEY_ICONS)icons.append(button({label:icon[1],icon:keyIconSvg(icon[3]),onClick:()=>{extra=parseSvg(keyIconSvg(icon[3]).replaceAll('currentColor','#000'),icon[1]);controls.querySelector('details[data-section="icons"]')?.removeAttribute('open');invalidate();paint();rebuild();}}));
  if(state.text.trim())personal.append(range('textSize','Dimensione testo',10,150,1,'%'));
  personal.append(file);
  if(extra)personal.append(el('p',{},extra.name),range('extraSize','Dimensione SVG / icona',4,90),range('extraThicken','Ispessimento tratti SVG / icona',0,2,.05),el('p',{class:'bdl-hint'},'0 mantiene il disegno originale. +0,20 mm aggiunge circa 0,20 mm alla larghezza dei tratti, senza scalare il disegno. Anche i vuoti si restringono: controlla l’anteprima.'),button({label:'Rimuovi SVG / icona',onClick:()=>{extra=undefined;invalidate();paint();rebuild();}}));
