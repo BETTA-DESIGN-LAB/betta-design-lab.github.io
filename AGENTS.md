@@ -21,3 +21,7 @@ Aggiornamento degli altri tool autorizzato il 9 ottobre 2026: coaster, keychain,
 Precisazione utente: i collegamenti riguardano soltanto testi, SVG, icone e decorazioni separati da ricollocare sulla base. Escludere Fidget Clicker dal selettore e dai perni aggiuntivi; escludere la griglia Gridfinity, senza mostrare una sezione Collegamento per i suoi incastri nativi.
 
 Nei sottobicchieri escludere i pattern incorporati (pois, anelli, onde, griglie ecc.) dai collegamenti aggiuntivi e nascondere il selettore. Applicare sedi/perni soltanto alle decorazioni SVG separabili, incluse scritte convertite in tracciati, se la geometria lo permette. SVG usato solo come sagoma non abilita collegamenti per il pattern.
+
+## Coerenza tra generatori (15 dicembre 2026)
+
+Le migliorie comuni richieste dall’utente vanno estese a tutti i generatori compatibili: icone della libreria piene per impostazione iniziale e occhielli decorativi spostabili direttamente nell’anteprima. Usare le implementazioni condivise. Conservare file, colori e personalizzazioni. I fori funzionali di switch, filetti, cerniere e chiusure restano vincolati ai rispettivi accoppiamenti.
