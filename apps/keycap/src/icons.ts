@@ -41,6 +41,6 @@ export const KEY_ICONS = [
 ] as const;
 export function findKeyIcon(label: string) { return KEY_ICONS.find(([id]) => label === `@icon:${id}`); }
 export function keyLabelName(label: string) { return findKeyIcon(label)?.[1] ?? label; }
-export function keyIconSvg(path: string) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 28 28"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export function keyIconSvg(path: string, filled = true) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 28 28"><path d="${path}" fill="${filled&&/[zZ]/.test(path)?'currentColor':'none'}" fill-rule="evenodd" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }

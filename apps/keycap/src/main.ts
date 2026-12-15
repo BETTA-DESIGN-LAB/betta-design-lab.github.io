@@ -1,3 +1,4 @@
+import {eyeletAngle,type EyeletInfo} from '../../shared/eyelet.ts';
 import {receiveSvg} from '../../shared/svg-transfer.ts';
 let mountParts: import('@bdl/geometry').Part[] = [];
 let mountDirty = true;
@@ -27,6 +28,7 @@ const TITLE = 'Keycap / Fidget Clicker';
 const shell = appShell({ title: TITLE, intro: 'Crea un clicker per switch MX reali: personalizza base, pulsante e disegno.' });
 let state = sanitize(readHashState(DEFAULTS));
 let artwork: SvgArtwork | undefined, sourceFile: File | undefined;
+let ringInfo:EyeletInfo|undefined,eyeletTimer:ReturnType<typeof setTimeout>|undefined;
 let parts: Part[] = [], shown: Part[] = [], selected = '', view = 'assembled';
 let threshold = 180, generation = 0;
 let stlMesh:MeshData|undefined,stlName='',pressed=false;
@@ -35,7 +37,7 @@ const controls: Array<() => void> = [];
 function track<T extends { set(value: any): void }>(key: keyof Params, control: T): T {
   controls.push(() => control.set(state[key])); return control;
 }
-const viewer = createViewer(shell.stage, { onSelectPart: (id) => select(id ?? '') });
+const viewer = createViewer(shell.stage, {fitPlate:()=>false,dragHandles:()=>view==='assembled'&&state.keychain&&ringInfo?[{id:'ring',label:'Sposta occhiello',position:ringInfo.center,radius:state.loopHole/2+3}]:[],onMoveHandle:(_id,point,finished)=>{if(!ringInfo)return;state=sanitize({...state,loopAngle:eyeletAngle(point,ringInfo.origin)});if(finished){clearTimeout(eyeletTimer);eyeletTimer=undefined;rebuild();renderControls();}else if(!eyeletTimer)eyeletTimer=setTimeout(()=>{eyeletTimer=undefined;rebuild();},60);},onSelectPart: (id) => select(id ?? '') });
 shell.stageTools.append(
   iconButton({ label: 'Vista 3D', icon: ICONS.iso, onClick: () => viewer.setView('iso') }),
   iconButton({ label: 'Vista dall’alto', icon: ICONS.top, onClick: () => viewer.setView('top') }),
@@ -109,7 +111,7 @@ shell.panel.append(
     sizeControl.root,
     track('topThickness', slider({ label: 'Spessore pulsante', value: state.topThickness, min: 1.2, max: 4, step: 0.2, unit: 'mm', onInput: (v) => set('topThickness', v) })).root,
     track('keychain', toggle({ label: 'Occhiello portachiavi', value: state.keychain, onChange: (v) => set('keychain', v) })).root,
-    track('loopAngle', slider({ label: 'Posizione occhiello', value: state.loopAngle, min: -180, max: 180, unit: '°', onInput: (v) => set('loopAngle', v) })).root,
+    track('loopAngle', slider({ label: 'Posizione occhiello', editable:true, value: state.loopAngle, min: -180, max: 180, unit: '°', onInput: (v) => set('loopAngle', v) })).root,
     track('loopHole', slider({ label: 'Diametro foro occhiello', value: state.loopHole, min: 3, max: 8, step: 0.5, unit: 'mm', onInput: (v) => set('loopHole', v) })).root,
   ),
   stlSection, blockEditor.root, keyEditor.root,
@@ -209,6 +211,8 @@ function renderControls() {
     const label = root.textContent ?? '';
     if (/^(Posizione [XY] switch|Numero switch|Distanza switch)/.test(label)) root.hidden = state.shape === 'keys'||(state.shape==='stl'&&/^(Numero switch|Distanza switch)/.test(label));
     if(/^(Profilo compatto|Prodotto|Spessore pulsante|Occhiello portachiavi|Posizione occhiello|Diametro foro occhiello|Altezza bordo)/.test(label))root.hidden=state.shape==='stl';
+    if(/^Occhiello portachiavi/.test(label))root.hidden=state.shape==='stl'||state.product!=='clicker';
+    if(/^(Posizione occhiello|Diametro foro occhiello)/.test(label))root.hidden=state.shape==='stl'||state.product!=='clicker'||!state.keychain;
   }
 }
 function select(id: string) {
@@ -223,7 +227,7 @@ function show() {
   if(view==='separate')prepareMount();
   connections.refresh();if(view==='separate'&&connectionWarnings.length)shell.setStatus(connectionWarnings.join(' '),'warn');
   shown = view === 'assembled' ? parts.map(p=>{if(state.shape!=='stl'||!pressed||p.id==='base')return p;const positions=new Float32Array(p.mesh.positions);for(let i=2;i<positions.length;i+=3)positions[i]-=state.mxTravel;return {...p,mesh:{...p.mesh,positions}};}) : separateParts(mountParts.map(printPart));
-  viewer.setParts(shown); select(selected);
+  viewer.setMoveEnabled(view==='assembled'&&!!ringInfo);viewer.setParts(shown); select(selected);
 }
 shell.panel.inert = true;
 const M = await loadManifold(wasmUrl);
@@ -241,6 +245,7 @@ function rebuild() {
     });
     const result = state.shape==='stl'?(stlMesh?buildSTLClicker(M,state,stlMesh):(()=>{throw new Error('Carica uno STL per scegliere il taglio.');})()):buildKeycap(M, state, artwork, lettering);
     if (state.mode === 'relief' && (artwork || lettering.some(Boolean))) result.warnings.push('Rilievo: valuta i supporti nel programma di stampa. Per stampare a faccia in giù senza dislivelli scegli intarsio.');
+    ringInfo='ring' in result?result.ring as EyeletInfo:undefined;
     parts = result.parts.map((part) => ({ ...part, color: colors[part.id] ?? part.color })); mountParts=parts;mountDirty=true;connectionWarnings=[];
     list.replaceChildren(...parts.map((part) => {
       const b = button({ label: part.name, size: 'sm', onClick: () => select(part.id) }); b.dataset.part = part.id; return b;
@@ -249,7 +254,7 @@ function rebuild() {
     const b = bounds(parts);if(view==='separate')result.warnings.push(...connectionWarnings);
     shell.setStatus(result.warnings[0] ?? `${(b.max[0] - b.min[0]).toFixed(1)} × ${(b.max[1] - b.min[1]).toFixed(1)} mm · ${parts.length} pezzi`, result.warnings.length ? 'warn' : 'ok');
   } catch (error) {
-    parts = []; mountParts = []; viewer.setParts([]); list.replaceChildren(); select(''); exports.forEach((b) => b.disabled = true);
+    ringInfo=undefined;parts = []; mountParts = []; viewer.setParts([]); list.replaceChildren(); select(''); exports.forEach((b) => b.disabled = true);
     shell.setStatus(error instanceof Error ? error.message : 'Geometria non valida.', 'warn');
   }
 }

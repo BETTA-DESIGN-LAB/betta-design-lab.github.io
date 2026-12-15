@@ -20,7 +20,7 @@ export interface ViewerOptions {
   dragGroup?: (id:string) => string;
   onDragState?: (active:boolean) => void;
   /** Punti di presa su dettagli solidali al corpo, senza separare la mesh stampabile. */
-  dragHandles?: () => {id:string;label?:string;position:readonly [number,number,number];radius:number}[];
+  dragHandles?: () => {id:string;label?:string;plane?:'xy'|'xz';position:readonly [number,number,number];radius:number}[];
   onMoveHandle?: (id:string,point:readonly [number,number,number],finished:boolean) => void;
   canMovePart?: (id: string) => boolean;
   /** Fronte XZ per decorazioni su oggetti verticali; il piatto resta XY. */
@@ -134,12 +134,12 @@ export function createViewer(host: HTMLElement, opts: ViewerOptions = {}): Viewe
   let pointerStart: [number, number] | null = null;
   let moveEnabled=false;
   let dragging: {mesh:THREE.Object3D; start:THREE.Vector3; origin:THREE.Vector3; pointer:number;members:{mesh:THREE.Object3D;origin:THREE.Vector3}[]} | null=null;
-  let handleDrag:{id:string;pointer:number;start:THREE.Vector3;origin:THREE.Vector3;point:THREE.Vector3}|null=null;
+  let handleDrag:{id:string;pointer:number;start:THREE.Vector3;origin:THREE.Vector3;point:THREE.Vector3;plane:THREE.Plane}|null=null;
   const handleButtons=new Map<string,HTMLButtonElement>();
-  const startHandle=(event:PointerEvent,handle:{id:string;position:readonly [number,number,number]})=>{
-    const origin=new THREE.Vector3(...handle.position),start=rayAt(event).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-origin.z),new THREE.Vector3());
+  const startHandle=(event:PointerEvent,handle:{id:string;plane?:'xy'|'xz';position:readonly [number,number,number]})=>{
+    const origin=new THREE.Vector3(...handle.position),plane=handle.plane==='xz'?new THREE.Plane(new THREE.Vector3(0,1,0),-origin.y):new THREE.Plane(new THREE.Vector3(0,0,1),-origin.z),start=rayAt(event).ray.intersectPlane(plane,new THREE.Vector3());
     if(!start)return;
-    transition=null;pointerStart=null;handleDrag={id:handle.id,pointer:event.pointerId,start,origin,point:origin.clone()};event.stopImmediatePropagation();event.preventDefault();controls.enabled=false;renderer.domElement.setPointerCapture(event.pointerId);opts.onDragState?.(true);
+    transition=null;pointerStart=null;handleDrag={id:handle.id,pointer:event.pointerId,start,origin,point:origin.clone(),plane};event.stopImmediatePropagation();event.preventDefault();controls.enabled=false;renderer.domElement.setPointerCapture(event.pointerId);opts.onDragState?.(true);
   };
   let transition:{from:THREE.Vector3;to:THREE.Vector3;targetFrom:THREE.Vector3;targetTo:THREE.Vector3;start:number}|null=null;
   const rayAt = (event:PointerEvent) => {
@@ -171,7 +171,7 @@ export function createViewer(host: HTMLElement, opts: ViewerOptions = {}): Viewe
   const onMove = (event:PointerEvent) => {
     if(handleDrag&&handleDrag.pointer===event.pointerId){
       event.stopImmediatePropagation();
-      const at=rayAt(event).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-handleDrag.origin.z),new THREE.Vector3());
+      const at=rayAt(event).ray.intersectPlane(handleDrag.plane,new THREE.Vector3());
       if(at){handleDrag.point.copy(at).sub(handleDrag.start).add(handleDrag.origin);opts.onMoveHandle?.(handleDrag.id,handleDrag.point.toArray() as [number,number,number],false);}return;
     }
     if(!dragging || dragging.pointer!==event.pointerId)return;
@@ -229,7 +229,7 @@ export function createViewer(host: HTMLElement, opts: ViewerOptions = {}): Viewe
         button=iconButton({label:handle.label??'Sposta dettaglio',icon:ICONS.link,onClick:()=>{}});
         Object.assign(button.style,{position:'absolute',zIndex:'1',transform:'translate(-50%, -50%)',touchAction:'none',cursor:'grab'});
         button.addEventListener('pointerdown',event=>{const current=opts.dragHandles?.().find(h=>h.id===handle.id);if(event.button===0&&current)startHandle(event,current);});
-        button.addEventListener('keydown',event=>{const delta:{[key:string]:[number,number]}={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]},d=delta[event.key],current=opts.dragHandles?.().find(h=>h.id===handle.id);if(d&&current){event.preventDefault();opts.onMoveHandle?.(current.id,[current.position[0]+d[0],current.position[1]+d[1],current.position[2]],true);}});
+        button.addEventListener('keydown',event=>{const delta:{[key:string]:[number,number]}={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]},d=delta[event.key],current=opts.dragHandles?.().find(h=>h.id===handle.id);if(d&&current){event.preventDefault();opts.onMoveHandle?.(current.id,[current.position[0]+d[0],current.position[1]+(current.plane==='xz'?0:d[1]),current.position[2]+(current.plane==='xz'?d[1]:0)],true);}});
         host.append(button);handleButtons.set(handle.id,button);
       }
       const p=project(handle.position);button.hidden=!p.visible;button.style.left=p.x+'px';button.style.top=p.y+'px';

@@ -1,7 +1,8 @@
+import {eyeletPosition,type EyeletInfo} from '../../shared/eyelet.ts';
 import {initialSupports} from './initial-support.ts';
 import {thickenSvg} from '../../shared/svg-thickness.ts';
 import { artworkSection } from '../../shared/artwork-geometry.ts';
-import { Scope,toMeshData,type ManifoldToplevel,type CrossSection,type Manifold,type Part, regularPolygon } from '@bdl/geometry';
+import { Scope,toMeshData,bounds as partsBounds,type ManifoldToplevel,type CrossSection,type Manifold,type Part, regularPolygon } from '@bdl/geometry';
 import type { SvgArtwork } from '../../coaster/src/svg.ts';
 import { sanitize,type Params } from './params.ts';
 export interface Design { main?:SvgArtwork; extra?:SvgArtwork; cover?:SvgArtwork; initial?:SvgArtwork; team?:SvgArtwork; number?:SvgArtwork; qrModules?:number }
@@ -74,21 +75,10 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={}) {
  const shirt=base;
  let bb=base.bounds();
  if(p.model==='jersey'&&p.loop){base=s.t(base.add(s.t(s.t(C.square([p.hole+5,p.depth*.2],true)).translate([0,bb.max[1]-p.depth*.1]))));}
- bb=base.bounds();let cx=nameOnly?bb.min[0]+Math.min(7,(bb.max[0]-bb.min[0])/3):p.shape==='heart'?p.width*.27:(bb.min[0]+bb.max[0])/2;
- let edgeY=-Infinity;
- for(const polygon of base.toPolygons())for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];if(a[0]!==b[0]&&cx>=Math.min(a[0],b[0])&&cx<=Math.max(a[0],b[0]))edgeY=Math.max(edgeY,a[1]+(b[1]-a[1])*(cx-a[0])/(b[0]-a[0]));}
- if(!Number.isFinite(edgeY)){const top=base.toPolygons().flat().sort((a,b)=>b[1]-a[1])[0];cx=top[0];edgeY=top[1];}
- let cy=p.ringType==='internal'?edgeY-p.hole/2-p.ringWall:edgeY+p.hole/2;
- if(p.model==='music'||p.ringType==='external'){
-  const origin:[number,number]=[(bb.min[0]+bb.max[0])/2,(bb.min[1]+bb.max[1])/2],a=p.ringAngle*Math.PI/180,dir:[number,number]=[Math.cos(a),Math.sin(a)];let distance=0;
-  const perimeter=p.ringType==='internal'?s.t(base.offset(-(p.hole/2+p.ringWall),'Round',2,48)):base;
-  for(const polygon of perimeter.toPolygons())for(let i=0;i<polygon.length;i++){
-   const v=polygon[i],w=polygon[(i+1)%polygon.length],sx=w[0]-v[0],sy=w[1]-v[1],qx=v[0]-origin[0],qy=v[1]-origin[1],cross=dir[0]*sy-dir[1]*sx;
-   if(Math.abs(cross)<1e-9)continue;const t=(qx*sy-qy*sx)/cross,u=(qx*dir[1]-qy*dir[0])/cross;if(t>=0&&u>=0&&u<=1)distance=Math.max(distance,t);
-  }
-  if(p.ringType==='external')distance+=p.hole/2;
-  cx=origin[0]+dir[0]*distance;cy=origin[1]+dir[1]*distance;
- }
+ bb=base.bounds();const placement=eyeletPosition(s,base,p.ringAngle,p.hole,p.ringWall,p.ringType==='internal');
+ if(p.loop&&!placement)throw new Error('Il foro interno non entra nella sagoma: riduci il foro o scegli un anello esterno.');
+ const [cx,cy]=placement?.center??[0,0];
+ let ringInfo:EyeletInfo|undefined=p.loop&&placement?{center:[cx,cy,p.thickness],origin:placement.origin}:undefined;
  const ring=s.t(s.t(C.circle(p.hole/2+p.ringWall,64)).translate([cx,cy]));if(p.loop&&p.ringType==='external')base=s.t(base.add(ring));
  const bore=s.t(s.t(C.circle(p.hole/2,64)).translate([cx,cy]));if(p.loop)base=s.t(base.subtract(bore));
  let body=s.t(base.extrude(p.thickness));const field=svgBody&&p.svgOffset===0?base:s.t(base.offset(-0.6,'Round',2,32));let extraField=field;
@@ -109,9 +99,9 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={}) {
  if(mode!=='engrave'){decorations.push({solid,id,color});}
  };
  if(p.model==='qr'){
- if(!design.main)throw new Error('Inserisci un QR.');const size=Math.min(p.width,p.depth)*p.qrSize/100;
+ if(!design.main)throw new Error('Inserisci un QR.');let size=Math.min(p.width,p.depth)*p.qrSize/100;
  // QR conserva le quattro celle bianche di margine, senza rotazione o ritaglio.
- const quiet=s.t(s.t(s.t(C.square([size,size],true)).rotate(p.qrAngle)).translate([p.qrX,p.qrY]));if(s.t(quiet.subtract(field)).area()>.01)throw new Error('Il QR con il margine bianco deve stare interamente sulla base: riduci la misura o spostalo.');extraField=s.t(field.subtract(quiet));
+ const quietAt=(length:number)=>s.t(s.t(s.t(C.square([length,length],true)).rotate(p.qrAngle)).translate([p.qrX,p.qrY])); let quiet=quietAt(size); if(s.t(quiet.subtract(field)).area()>.01){let low=0,high=size;for(let i=0;i<24;i++){const mid=(low+high)/2;if(s.t(quietAt(mid).subtract(field)).area()<1e-7)low=mid;else high=mid;}if(low<1)throw new Error('Sposta il QR dentro la base.');size=low;quiet=quietAt(size);warnings.push('QR adattato allo spazio disponibile, conservando il margine bianco e il foro.');}extraField=s.t(field.subtract(quiet));
  const code=s.t(s.t(s.t(section(design.main).scale([size,size])).rotate(p.qrAngle)).translate([p.qrX,p.qrY]));const solid=s.t(s.t(code.extrude(p.relief)).translate([0,0,p.thickness-p.relief]));body=s.t(body.subtract(solid));parts.push({id:'qr',name:'QR',color:p.artColor,mesh:toMeshData(solid)});
  if(size/(design.qrModules??29)<.8)warnings.push('QR molto fine: aumenta le dimensioni o accorcia il link.');
  warnings.push('QR: usa base chiara e codice scuro; verifica la scansione dopo la stampa.');
@@ -157,7 +147,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={}) {
  for(const decoration of decorations)for(const [i,item]of decoration.solid.decompose().map(a=>s.t(a)).entries())if(!item.isEmpty()&&item.volume()>1e-5)parts.push({id:`${decoration.id}-${i}`,name:`${decoration.id} ${i+1}`,color:decoration.color,mesh:toMeshData(item)});
 
  parts.unshift({id:'base',name:svgBody&&p.svgOffset===0?'SVG':'Base',color:p.baseColor,mesh:toMeshData(body)});
- if(hasInitial&&p.shape==='svg'){const supported=initialSupports(M,s,p,parts,base);return {...supported,warnings};}
- return {parts,printParts:parts,warnings,ring:p.loop?{center:[cx,cy,p.thickness] as [number,number,number],origin:[(bb.min[0]+bb.max[0])/2,(bb.min[1]+bb.max[1])/2] as [number,number]}:undefined};
+ if(hasInitial&&p.shape==='svg'){const supported=initialSupports(M,s,p,parts,base);if(ringInfo){const thickness=p.thickness+(p.letterBacking?p.backingThickness:0);if(p.letterStand){const flat=partsBounds(supported.printParts.filter(part=>part.id!=='letter-stand')),offset=p.standHeight-Math.min(8,p.standHeight-2)-flat.min[1];ringInfo={...ringInfo,center:[cx,-thickness/2,cy+offset],plane:'xz',offset};}else ringInfo.center[2]=thickness;}return {...supported,warnings,ring:ringInfo};}
+ return {parts,printParts:parts,warnings,ring:ringInfo};
  }finally{s.free();}
 }

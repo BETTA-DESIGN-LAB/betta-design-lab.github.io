@@ -1,3 +1,4 @@
+import {eyeletPosition,type EyeletInfo} from '../../shared/eyelet.ts';
 import {buildTree} from './tree.ts';
 import {thickenSvg} from '../../shared/svg-thickness.ts';
 import {Scope,toMeshData,type ManifoldToplevel,type CrossSection,type Manifold,type Part,type Vec2} from '@bdl/geometry';
@@ -7,9 +8,9 @@ import {readSymbols} from './decorations.ts';
 import {organicPattern} from './pattern.ts';
 export interface Design{text?:SvgArtwork;extra?:SvgArtwork;symbols?:{id:string;artwork:SvgArtwork}[]}
 /** Geometrie originali: ornamenti piatti e guscio ondulato in due metà. */
-export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=false):{parts:Part[];warnings:string[];adjustments:{x?:number;y?:number}}{
+export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=false):{parts:Part[];warnings:string[];adjustments:{x?:number;y?:number};ring?:EyeletInfo}{
  if(input.model==='tree3d')return buildTree(M,sanitize(input),design,seated);
- const p=sanitize(input),s=new Scope(),parts:Part[]=[],warnings:string[]=[],adjustments:{x?:number;y?:number}={};
+ const p=sanitize(input),s=new Scope(),parts:Part[]=[],warnings:string[]=[],adjustments:{x?:number;y?:number}={};let ringInfo:EyeletInfo|undefined;
  try{
  const C=M.CrossSection,G=M.Manifold,R=p.size/2;
  const circle=(r:number,x=0,y=0)=>s.t(s.t(C.circle(r,64)).translate([x,y]));
@@ -93,7 +94,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  // Appoggi e collegamenti automatici per scritte/icone, anche sui modelli traforati.
  for(const d of drawings){const backing=s.t(d.shape.offset(1.4,'Round',2,32));base=s.t(base.add(backing));}
  let islands=base.decompose().map(a=>s.t(a));if(islands.length>1){let joined=islands[0];for(const island of islands.slice(1)){let a:Vec2=[0,0],b:Vec2=[0,0],distance=Infinity;for(const x of joined.toPolygons().flat())for(const y of island.toPolygons().flat()){const v=Math.hypot(x[0]-y[0],x[1]-y[1]);if(v<distance){distance=v;a=x;b=y;}}joined=s.t(s.t(joined.add(island)).add(segment(a,b,2.4)));}base=joined;}
- const top=base.toPolygons().flat().sort((a,b)=>b[1]-a[1])[0];if(p.shape==='bauble'&&Math.abs(top[0])<R*.2&&top[1]<R*1.2)top[0]=0;if(p.loop){const center:Vec2=[top[0],top[1]+p.hole/2];base=s.t(base.add(circle(p.hole/2+2,...center)));base=s.t(base.subtract(circle(p.hole/2,...center)));}
+ if(p.loop){const placement=eyeletPosition(s,base,p.loopAngle,p.hole,2);if(!placement)throw new Error('La sagoma non offre una posizione per l’anello.');const center=placement.center;ringInfo={center:[...center,p.thickness],origin:placement.origin};base=s.t(base.add(circle(p.hole/2+2,...center)));base=s.t(base.subtract(circle(p.hole/2,...center)));}
  let body=s.t(base.extrude(p.thickness));const solids:{solid:Manifold;id:string;color:string;name?:string}[]=[];
  for(const d of drawings){const z=p.mode==='relief'?p.thickness-(seated?.25:0):p.thickness-p.relief;const h=p.mode==='relief'?p.relief+(seated?.25:0):p.relief;const solid=s.t(s.t(d.shape.extrude(h)).translate([0,0,z]));if(p.mode!=='relief'||seated)body=s.t(body.subtract(solid));for(const old of solids)old.solid=s.t(old.solid.subtract(solid));if(p.mode!=='engrave')solids.push({...d,solid});}
  // Perni integrati sotto ciascun componente, solo dove resta materiale sufficiente.
@@ -123,7 +124,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  const eq=body.slice(seam);s.t(eq);const edge=s.t(eq.offset(-p.wall*.28,'Round',2,64));const lip=s.t(s.t(edge.extrude(2.2)).translate([0,0,seam-.2]));const male=lip;
  const female=s.t(s.t(s.t(edge.offset(p.clearance,'Round',2,64)).extrude(2.25)).translate([0,0,seam]));
  let lower=s.t(s.t(body.intersect(lowerClip)).add(male)),upper=s.t(s.t(body.intersect(upperClip)).subtract(female));
- if(p.loop){const loop=s.t(s.t(s.t(s.t(circle(p.hole/2+2).subtract(circle(p.hole/2))).extrude(4)).rotate([90,0,0])).translate([0,2,p.size-2+p.hole/2]));upper=s.t(upper.add(loop));}
+ if(p.loop){const loop=s.t(s.t(s.t(s.t(circle(p.hole/2+2).subtract(circle(p.hole/2))).extrude(4)).rotate([90,0,0])).translate([0,2,p.size-2+p.hole/2]));const turned=s.t(loop.rotate([0,0,p.loopAngle-90]));upper=s.t(upper.add(turned));const a=(p.loopAngle-90)*Math.PI/180;ringInfo={center:[(p.hole/2+2)*Math.cos(a),(p.hole/2+2)*Math.sin(a),p.size-2+p.hole/2],origin:[0,0],angleOffset:90};}
  const additions:{solid:Manifold;id:string;color:string;name?:string}[]=[];
  const centered=(solid:Manifold,factor:number)=>s.t(s.t(s.t(solid.translate([0,0,-(R-1)])).scale(factor)).translate([0,0,R-1]));
  const outside=centered(outer,1+p.relief/R),inside=centered(outer,1-(p.mode==='relief'?seated?.25:0:p.relief)/R);
@@ -137,7 +138,7 @@ export function build(M:ManifoldToplevel,input:Params,design:Design={},seated=fa
  for(const d of additions){append(s.t(s.t(d.solid.intersect(lowerClip)).subtract(lower)),d.id+'-lower',d.name?d.name+' inferiore':d.id==='text'?'Nome inferiore':'Simbolo inferiore',d.color);append(s.t(s.t(d.solid.intersect(upperClip)).subtract(upper)),d.id+'-upper',d.name?d.name+' superiore':d.id==='text'?'Nome superiore':'Simbolo superiore',d.color);}
  warnings.push('Pallina cava in due metà con incastro. Controlla i supporti nello slicer; prova l’incastro prima della stampa finale.');
  }
- return {parts,warnings,adjustments};
+ return {parts,warnings,adjustments,ring:ringInfo};
  }finally{s.free();}
 }
 /** Le semisfere si stampano con il bordo di unione sul piatto. */

@@ -1,3 +1,4 @@
+import {eyeletPosition,type EyeletInfo} from '../../shared/eyelet.ts';
 import {thickenSvg} from '../../shared/svg-thickness.ts';
 import { artworkSection } from '../../shared/artwork-geometry.ts';
 import { Scope, outline, toMeshData, type Part, type ManifoldToplevel, type CrossSection, type Manifold } from '@bdl/geometry';
@@ -8,11 +9,11 @@ import { readBlocks, blockOutline } from './blocks.ts';
 
 /** Montaggio MX standard: piano di appoggio 10.3 mm, piastra 1.5 mm.
  * Il fondo lascia spazio al corpo inferiore e ai pin, senza PCB o cablaggio. */
-export function buildKeycap(M: ManifoldToplevel, input: Params, artwork?: SvgArtwork, keyArtwork: readonly (SvgArtwork | undefined)[] = []): { parts: Part[]; warnings: string[] } {
+export function buildKeycap(M: ManifoldToplevel, input: Params, artwork?: SvgArtwork, keyArtwork: readonly (SvgArtwork | undefined)[] = []): { parts: Part[]; warnings: string[];ring?:EyeletInfo } {
   const p = sanitize(input), s = new Scope();
   if(p.shape==='stl')throw new Error('Carica uno STL per creare il clicker.');
   if (p.shape === 'keys') return buildTextKeys(M, p, keyArtwork);
-  const parts: Part[] = [], warnings: string[] = [];
+  const parts: Part[] = [], warnings: string[] = [];let ringInfo:EyeletInfo|undefined;
   const plateZ = p.compact ? 9.3 : 10.3, capZ = plateZ + 7;
   const floor = p.compact ? 1 : 1.8;
   const positions = Array.from({ length: p.switches }, (_, i) => (i - (p.switches - 1) / 2) * p.spacing + p.switchX);
@@ -70,17 +71,8 @@ export function buildKeycap(M: ManifoldToplevel, input: Params, artwork?: SvgArt
         base = s.t(base.subtract(solid(throat, 15, plateZ)));
       }
       if (p.keychain) {
-        const angle = p.loopAngle * Math.PI / 180;
-        const direction: [number, number] = [Math.cos(angle), Math.sin(angle)];
-        // L'estremo lungo questa direzione appartiene davvero al contorno,
-        // anche quando la forma è asimmetrica o è stata composta a blocchi.
-        let anchor: [number, number] = [0, 0], score = -Infinity;
-        for (const ring of outside.toPolygons()) for (const v of ring) {
-          const dot = v[0] * direction[0] + v[1] * direction[1];
-          if (dot > score) { score = dot; anchor = [v[0], v[1]]; }
-        }
-        const radius = p.loopHole / 2 + 2;
-        const at: [number, number] = [anchor[0] + direction[0] * (radius - 2), anchor[1] + direction[1] * (radius - 2)];
+        const placement=eyeletPosition(s,outside,p.loopAngle,p.loopHole,2);if(!placement)throw new Error('Posizione occhiello non disponibile.');
+        const at=placement.center,radius=p.loopHole/2+2;ringInfo={center:[...at,3],origin:placement.origin};
         const loop = s.t(s.t(C.circle(radius, 48)).translate(at));
         const hole = s.t(s.t(C.circle(p.loopHole / 2, 48)).translate(at));
         base = s.t(base.add(solid(loop, 3)));
@@ -124,7 +116,7 @@ export function buildKeycap(M: ManifoldToplevel, input: Params, artwork?: SvgArt
     addPart('cap', 'Pulsante / keycap', p.capColor, cap);
     // Un keycap singolo resta alla sua altezza d'assemblaggio; le viste/export
     // separati lo appoggiano sul piano senza modificare il modello originale.
-    return { parts, warnings };
+    return { parts, warnings,ring:ringInfo };
   } finally { s.free(); }
 }
 
@@ -148,13 +140,14 @@ export function buildFitTest(M: ManifoldToplevel, fit: number, color: string): P
 /** Un pulsante indipendente per ogni etichetta, su una base continua. */
 function buildTextKeys(M: ManifoldToplevel, p: Params, artwork: readonly (SvgArtwork | undefined)[]) {
   const labels = readKeyLabels(p.keyLabels), s = new Scope();
-  const parts: Part[] = [], bases: Manifold[] = [];
+  const parts: Part[] = [], bases: Manifold[] = [];let ringInfo:EyeletInfo|undefined;
   try {
     labels.forEach((label, i) => {
       const offset = (i - (labels.length - 1) / 2) * (p.size + 3);
       const x = p.keyLayout === 'horizontal' ? offset : 0;
       const y = p.keyLayout === 'vertical' ? -offset : 0;
-      const single = buildKeycap(M, { ...p, shape: 'square', switches: 1, switchX: 0, switchY: 0, keychain: p.keychain && i === labels.length - 1 }, artwork[i]);
+      const single = buildKeycap(M, { ...p, shape: 'square', switches: 1, switchX: 0, switchY: 0, keychain: false }, artwork[i]);
+      if(single.ring)ringInfo={center:[single.ring.center[0]+x,single.ring.center[1]+y,single.ring.center[2]],origin:[single.ring.origin[0]+x,single.ring.origin[1]+y]};
       for (const part of single.parts) {
         const positions = new Float32Array(part.mesh.positions);
         for (let n = 0; n < positions.length; n += 3) { positions[n] += x; positions[n + 1] += y; }
@@ -164,11 +157,12 @@ function buildTextKeys(M: ManifoldToplevel, p: Params, artwork: readonly (SvgArt
         } else parts.push({ ...part, id: `${part.id}-${i + 1}`, name: `${part.id === 'cap' ? 'Tasto' : 'Testo'} ${i + 1} · ${keyLabelName(label) || 'vuoto'}${part.id === 'cap' ? '' : ' · ' + part.name}`, mesh: { positions, indices: part.mesh.indices } });
       }
     });
-    const base = s.t(M.Manifold.union(bases));
+    let base = s.t(M.Manifold.union(bases));
+    if(p.keychain){const field=s.t(base.slice(.5)),placement=eyeletPosition(s,field,p.loopAngle,p.loopHole,2);if(!placement)throw new Error('Posizione occhiello non disponibile.');const at=placement.center,loop=s.t(s.t(M.CrossSection.circle(p.loopHole/2+2,48)).translate(at)),hole=s.t(s.t(M.CrossSection.circle(p.loopHole/2,48)).translate(at));base=s.t(s.t(base.add(s.t(loop.extrude(3)))).subtract(s.t(hole.extrude(4))));ringInfo={center:[...at,3],origin:placement.origin};}
     if (base.status() !== 'NoError') throw new Error('Base dei tasti non valida.');
     const components = base.decompose(); components.forEach((m) => s.t(m));
     if (components.length !== 1) throw new Error('La base dei tasti deve essere continua.');
     parts.unshift({ id: 'base', name: 'Base comune', color: p.baseColor, mesh: toMeshData(base) });
-    return { parts, warnings: [] as string[] };
+    return { parts, warnings: [] as string[],ring:ringInfo };
   } finally { s.free(); }
 }
