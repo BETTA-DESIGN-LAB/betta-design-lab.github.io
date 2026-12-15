@@ -1,3 +1,4 @@
+import {eyeletAngle} from '../../shared/eyelet.ts';
 import '@bdl/ui-kit/style.css';
 import {printerPlate,onPrinterChange} from '@bdl/brand';
 import {bounds} from '@bdl/geometry';
@@ -22,7 +23,7 @@ let area:Area={lat:clamp(saved.lat,-80,80,FLORENCE.lat),lon:clamp(saved.lon,-180
 const {lat:_lat,lon:_lon,span:_span,aspect:_aspect,terrain:_terrain,...savedModel}=saved;
 const colorKeys=['groundColor','buildingColor','roadColor','pathColor','waterColor','greenColor','frameColor','captionColor'] as const;
 let settings:Settings & typeof modelDefaults={...savedModel,size:clamp(saved.size,40,300,180),base:clamp(saved.base,2,10,3),
-  trayThickness:clamp(saved.trayThickness,2.4,10,modelDefaults.trayThickness),
+  keyringAngle:clamp(saved.keyringAngle,-180,180,90),trayThickness:clamp(saved.trayThickness,2.4,10,modelDefaults.trayThickness),
   relief:clamp(saved.relief,.5,4,1),fallback:clamp(saved.fallback,3,40,8),
   terrainScale:clamp(saved.terrainScale,.5,5,1),roadHeight:clamp(saved.roadHeight,.2,2,.6),
   waterDepth:clamp(saved.waterDepth,.4,3,1.2),label:saved.label.slice(0,45),subtitle:saved.subtitle.slice(0,65),
@@ -38,15 +39,14 @@ let terrain=saved.terrain,altitudes:Elevation|undefined,terrainRequest:AbortCont
 let previewPart:'map'|'stand'|'mount'|'tray'='map',showDimensions=true;
 let route:Point[][]=[];
 let keepMarkerView=false;
+let eyeletDraft:readonly [number,number,number]|undefined;
 let markerDraft:readonly [number,number,number]|undefined;
 const shell=appShell({title:'Mappe 3D',intro:'Scegli un quartiere e trasformalo in un plastico da stampare.'});
 const quotes=dimensions(shell.stage);
 const viewer=createViewer(shell.stage,{smoothView:true,fitPadding:1.12,fitPlate:()=>false,onProject:quotes.update,
-  dragHandles:()=>previewPart==='map'&&settings.marker&&result?.primaryMarkerAnchor?[{
-    id:'map-marker',label:'Sposta segnaposto',radius:6,
-    position:markerDraft??[result.primaryMarkerAnchor[0],result.primaryMarkerAnchor[1],result.primaryMarkerAnchor[2]+(result.tray?result.trayFloor:0)]
-  }]:[],
+  dragHandles:()=>[...(previewPart==='map'&&settings.marker&&result?.primaryMarkerAnchor?[{id:'map-marker',label:'Sposta segnaposto',radius:6,position:markerDraft??[result.primaryMarkerAnchor[0],result.primaryMarkerAnchor[1],result.primaryMarkerAnchor[2]+(result.tray?result.trayFloor:0)] as [number,number,number]}]:[]),...((previewPart==='map'||previewPart==='tray')&&settings.keyring&&result?.eyelet?[{id:'eyelet',label:'Sposta occhiello',radius:5,position:eyeletDraft??result.eyelet.center}]:[])],
   onMoveHandle:(_id,point,finished)=>{
+    if(_id==='eyelet'){eyeletDraft=point;if(finished&&result?.eyelet){settings={...settings,keyringAngle:eyeletAngle(point,result.eyelet.origin)};eyeletDraft=undefined;keepMarkerView=true;schedule();syncControls();}return;}
     markerDraft=point;
     if(!finished)return;
     markerDraft=undefined;
@@ -164,7 +164,7 @@ ratio.addEventListener('change',()=>{area={...area,aspect:ratio.value as Area['a
 const areaSize=slider({label:'Lato lungo dell’area',min:250,max:4000,step:50,unit:'m',editable:true,value:area.span,
   onInput:v=>{area={...area,span:v};invalidateArea();}});
 const ranges=new Map<string,ReturnType<typeof slider>>();
-const range=(key:'size'|'base'|'trayThickness'|'relief'|'fallback'|'terrainScale'|'roadHeight'|'waterDepth'|'bandCount'|'cut1'|'cut2'|'cut3',label:string,min:number,max:number,step:number,unit:string)=>{
+const range=(key:'size'|'base'|'trayThickness'|'relief'|'fallback'|'terrainScale'|'roadHeight'|'waterDepth'|'bandCount'|'cut1'|'cut2'|'cut3'|'keyringAngle',label:string,min:number,max:number,step:number,unit:string)=>{
   const row=slider({label,min,max,step,unit,editable:true,value:settings[key],onInput:v=>{
     settings={...settings,[key]:v};syncControls();if(key==='size')syncArea();schedule();
   }});
@@ -220,6 +220,7 @@ const markerShape=choose('Forma del segnaposto',[['star','Stella'],['heart','Cuo
 const markerOptions=el('div',{},markerShape,markerInitialRow);
 const standToggle=layer('stand','Supporto da scrivania');
 const keyring=layer('keyring','Occhiello per portachiavi');
+const keyringPosition=range('keyringAngle','Occhiello lungo il bordo',-180,180,1,'°');
 const frameActive=()=>settings.frame||settings.style==='miniature'||settings.form==='cube'||
   settings.coordinates||settings.north||settings.scaleBar||settings.stand||settings.keyring;
 const terrainRow=range('terrainScale','Esagerazione del terreno',.5,5,.1,'×');
@@ -327,7 +328,7 @@ function syncControls(){
   selections.get(captionPositionLabel)!.value=['top','wall'].includes(settings.captionPosition)?settings.captionPosition:
     settings.wallText||settings.form!=='rect'?'wall':'top';
   coordinateOrder.hidden=!settings.coordinates||settings.form==='cube';
-  keyring.hidden=settings.form==='cube';standToggle.hidden=settings.form==='cube';
+  keyringPosition.hidden=!settings.keyring||settings.form==='cube';keyring.hidden=settings.form==='cube';standToggle.hidden=settings.form==='cube';
   ratios.hidden=settings.form!=='rect';baseControl.hidden=settings.form==='cube';trayThickness.hidden=!framed||settings.form==='cube';
   for(const key of ['coordinates','north','scaleBar'] as const)switches.get(key)!.root.hidden=settings.form==='cube';
   terrainRow.hidden=!terrain;buildingControls.hidden=!settings.buildings;roadControl.hidden=!(settings.roads||settings.paths);
@@ -355,7 +356,7 @@ shell.panel.append(
     layer('marker','Segnaposto “abito qui”'),markerOptions,
     el('label',{},'Altri segnaposto (latitudine, longitudine)',pinInput),
     el('p',{class:'bdl-hint'},'Un punto per riga, fino a 12. I segnaposti usano la forma selezionata.'),
-    el('label',{},'Percorso da file GPX',routeFile),routeStatus,clearRoute,standToggle,keyring,mountControl,magnetControl),
+    el('label',{},'Percorso da file GPX',routeFile),routeStatus,clearRoute,standToggle,keyring,keyringPosition,mountControl,magnetControl),
   section('Modello',range('size','Lato lungo della mappa',40,300,5,'mm'),trayThickness,baseControl,
     terrainToggle,terrainRow,buildingControls,roadControl,coverage),
   section('Livelli',layer('buildings','Edifici'),simple,highlight,layer('roads','Strade'),layer('paths','Marciapiedi e sentieri'),
@@ -386,7 +387,7 @@ function assembledParts(model:Result){
 }
 function showModel(){
   if(!result)return;
-  viewer.setMoveEnabled(previewPart==='map'&&!!result.primaryMarkerAnchor);
+  viewer.setMoveEnabled((previewPart==='map'&&!!result.primaryMarkerAnchor)||((previewPart==='map'||previewPart==='tray')&&!!result.eyelet));
   const accessory=previewPart==='stand'?result.stand:previewPart==='mount'?result.mount:previewPart==='tray'?result.tray:undefined;
   const shown=accessory?(previewPart==='tray'?result.trayPreview??[accessory]:[accessory]):assembledParts(result);
   viewer.setParts(shown,{refit:!keepMarkerView});keepMarkerView=false;quotes.setBox(bounds(shown));

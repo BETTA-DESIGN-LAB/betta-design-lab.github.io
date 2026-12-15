@@ -1,3 +1,4 @@
+import {eyeletPosition,type EyeletInfo} from '../../shared/eyelet.ts';
 import {Scope,toMeshData,type ManifoldToplevel,type CrossSection,type Manifold,type Part,type Vec2} from '@bdl/geometry';
 import {extent,LAT_METRES,lonMetres,polygons,buildingHeight,metres,type Area,type Element,type Point} from './data.ts';
 import {groundSurface} from './terrain.ts';
@@ -9,7 +10,7 @@ import {pisaBaptistery,baptisteryMesh} from './landmarks.ts';
 import {pisaCathedral,cathedralMesh,PISA_CATHEDRAL_HEIGHT} from './cathedral.ts';
 import {makeCaption,type Captions,type TextShape} from './caption.ts';
 export const modelDefaults={
-  trayThickness:2.4,
+  trayThickness:2.4,keyringAngle:90,
   buildings:true,paths:true,terrainScale:1,roadHeight:.32,waterMode:'flat',waterDepth:.8,
   style:'precise',form:'rect' as Form,frame:false,label:'',subtitle:'',font:'Russo One',
   wallText:false,captionPosition:'auto',coordinateOrder:'front',coordinates:false,north:false,scaleBar:false,keyring:false,marker:false,markerPosition:'',markerShape:'star',markerInitial:'A',stand:false,
@@ -22,7 +23,7 @@ export interface Settings extends Partial<typeof modelDefaults> {
   size:number;base:number;relief:number;fallback:number;roads:boolean;water:boolean;green:boolean;
 }
 export interface Result {
-  parts:Part[];solid:Part;markers?:Part;placedMarkers?:Part;primaryMarker?:Point;primaryMarkerAnchor?:[number,number,number];markerAdjusted:number;markerSkipped:number;tray?:Part;trayPreview?:Part[];trayFloor:number;stand?:Part;mount?:Part;changes:number[];width:number;depth:number;counts:{height:number;levels:number;estimate:number;omitted:number;detached:number}
+  parts:Part[];solid:Part;markers?:Part;placedMarkers?:Part;primaryMarker?:Point;primaryMarkerAnchor?:[number,number,number];eyelet?:EyeletInfo;markerAdjusted:number;markerSkipped:number;tray?:Part;trayPreview?:Part[];trayFloor:number;stand?:Part;mount?:Part;changes:number[];width:number;depth:number;counts:{height:number;levels:number;estimate:number;omitted:number;detached:number}
 }
 function nearestGround(section:CrossSection,[x,y]:Vec2):Vec2|undefined{
   let inside=false,best:Vec2|undefined,minDistance=Infinity;
@@ -196,7 +197,7 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
     const rim=framed?(p.form==='rect'?t(t(C.square([width+8,depth+18],true)).translate([0,-5])):
       cube?frame:t(frame.offset(5,'Round',2,64))):undefined;
     const rimTop=Math.min(2,p.base),trayFloor=p.trayThickness;
-    const trayMeshes:Manifold[]=[];
+    const trayMeshes:Manifold[]=[];let eyelet:EyeletInfo|undefined,eyeletCut:Manifold|undefined;
     let trayWriting:Manifold|undefined;
     let ring:CrossSection|undefined;
     if(rim&&!cube){
@@ -204,13 +205,11 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
       trayMeshes.push(extrude(rim,trayFloor,-trayFloor),extrude(ring,rimTop+.04,-.04));
     }
     if(rim&&p.keyring&&!cube){
-      const north=rim.bounds().max[1];
-      const probe=t(t(C.circle(.6,12)).translate([0,north-.8]));
-      const apex=rim.toPolygons().flat().reduce((a,b)=>a[1]>b[1]?a:b);
-      const x=t(probe.intersect(rim)).isEmpty()?apex[0]:0;
-      const y=north+2.5;
+      const placement=eyeletPosition(scope,rim,p.keyringAngle,4.8,2.1);if(!placement)throw new Error('Non è disponibile una posizione per l’occhiello.');
+      const [x,y]=placement.center;eyelet={center:[x,y,trayFloor+rimTop],origin:placement.origin};
       const outer=t(t(C.circle(4.5,56)).translate([x,y]));
       const hole=t(t(C.circle(2.4,48)).translate([x,y]));
+      eyeletCut=extrude(hole,trayFloor+rimTop+.2,-trayFloor-.1);
       const loop=t(t(outer.subtract(hole)).subtract(rim));
       if(!loop.isEmpty())trayMeshes.push(extrude(loop,rimTop,0));
     }
@@ -362,8 +361,9 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
       placedMarkers=part('placed-markers','Segnaposti montati','#ff4b16',
         t(M.Manifold.union(markerPositions.map(point=>t(marker.translate(point))))));
     }
-    const trayWithoutWriting=trayMeshes.length?shift(t(M.Manifold.union(trayMeshes)),trayFloor):undefined;
-    const lettering=trayWriting?shift(trayWriting,trayFloor):undefined;
+    const clearEyelet=(mesh:Manifold)=>eyeletCut?t(mesh.subtract(eyeletCut)):mesh;
+    const trayWithoutWriting=trayMeshes.length?shift(clearEyelet(t(M.Manifold.union(trayMeshes))),trayFloor):undefined;
+    const lettering=trayWriting?shift(clearEyelet(trayWriting),trayFloor):undefined;
     const trayBody=trayWithoutWriting&&lettering?t(trayWithoutWriting.add(lettering)):trayWithoutWriting;
     const tray=trayBody?part('tray','Base a vassoio',p.frameColor,trayBody):undefined;
     const trayPreview=trayWithoutWriting&&lettering?[
@@ -425,7 +425,7 @@ export function build(M:ManifoldToplevel,area:Area,data:Element[],settings:Setti
       });
     }
     const trayBox=trayBody?.boundingBox()??box;
-    return {parts,solid:part('map','Mappa urbana',p.groundColor,model),markers,placedMarkers,primaryMarker,primaryMarkerAnchor,markerAdjusted,markerSkipped,tray,trayPreview,trayFloor:tray?trayFloor:0,stand,mount,changes,
+    return {parts,solid:part('map','Mappa urbana',p.groundColor,model),markers,placedMarkers,primaryMarker,primaryMarkerAnchor,eyelet,markerAdjusted,markerSkipped,tray,trayPreview,trayFloor:tray?trayFloor:0,stand,mount,changes,
       width:Math.max(box.max[0],trayBox.max[0])-Math.min(box.min[0],trayBox.min[0]),
       depth:Math.max(box.max[1],trayBox.max[1])-Math.min(box.min[1],trayBox.min[1]),counts};
   } finally {scope.free();}
