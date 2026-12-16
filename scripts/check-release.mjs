@@ -6,7 +6,7 @@ const dist=resolve(root,'dist');
 const registry=JSON.parse(readFileSync(resolve(root,'generators.json'),'utf8'));
 const live=registry.generators.filter(g=>g.status!=='planned');
 assert.equal(new Set(registry.generators.map(g=>g.id)).size,registry.generators.length,'ID duplicato');
-for(const page of ['index.html',...live.map(g=>g.id+'/index.html')]){
+for(const page of ['index.html','abbonamenti/index.html','preventivo/index.html',...live.map(g=>g.id+'/index.html')]){
  const path=resolve(dist,page), html=readFileSync(path,'utf8');
  assert.match(html,/<html lang="it"/,'Lingua della pagina mancante: '+page);
  assert.match(html,/<noscript>/,'Indicazioni senza JavaScript mancanti: '+page);

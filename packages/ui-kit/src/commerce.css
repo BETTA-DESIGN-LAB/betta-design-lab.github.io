@@ -1,0 +1,43 @@
+.bdl-quote-page{max-width:1180px;margin:auto;padding:40px 24px 80px}
+.bdl-quote-intro{max-width:730px;margin:12px 0 32px}
+.bdl-quote-intro h1{font-size:clamp(32px,5vw,54px);line-height:1.13;letter-spacing:-.045em;margin:12px 0}
+.bdl-quote-intro>p{color:var(--bdl-muted);font-size:17px}
+.bdl-quote-kicker{font-size:11px;letter-spacing:.13em;font-weight:700;color:var(--bdl-accent)}
+.bdl-quote-draft{display:inline-block;background:var(--bdl-accent-soft);padding:9px 14px;border-radius:20px;font-size:12px!important;color:var(--bdl-text)!important}
+.bdl-quote-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr);gap:24px;align-items:start}
+.bdl-quote-card,.bdl-quote-summary{border:1px solid var(--bdl-border);border-radius:24px;background:var(--bdl-surface);padding:26px;margin-bottom:20px}
+.bdl-quote-summary{position:sticky;top:24px;box-shadow:var(--bdl-shadow)}
+.bdl-quote-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.bdl-quote-grid[hidden]{display:none}
+.bdl-quote-field{display:flex;flex-direction:column;gap:7px;min-width:0;margin:12px 0;font-size:13px;font-weight:600}
+.bdl-quote-field input,.bdl-quote-field select,.bdl-quote-field textarea{width:100%;min-width:0;font:inherit}
+.bdl-quote-total{font-size:clamp(38px,5vw,58px);letter-spacing:-.045em;display:block;margin:10px 0}
+.bdl-quote-lines{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;font-size:13px;padding:20px 0;border-top:1px solid var(--bdl-border);border-bottom:1px solid var(--bdl-border)}
+.bdl-quote-lines dt{color:var(--bdl-muted)}
+.bdl-quote-lines dd{margin:0;text-align:right;font-weight:600}
+.bdl-quote-summary>.bdl-btn{width:100%;margin-top:16px}
+.bdl-quote-card summary{cursor:pointer;font-weight:600;padding:8px 0}
+.bdl-quote-card .bdl-btn{margin:6px 6px 6px 0}
+@media(max-width:760px){.bdl-quote-page{padding:24px 14px 50px}.bdl-quote-layout{grid-template-columns:minmax(0,1fr);gap:0}.bdl-quote-summary{position:static;grid-row:1}.bdl-quote-card,.bdl-quote-summary{padding:20px}.bdl-quote-grid{gap:12px}}
+.bdl-pricing-page{max-width:1080px;margin:auto;padding:clamp(24px,5vw,64px)}
+.bdl-pricing-page>.bdl-price-kicker{display:block;margin-top:40px}
+.bdl-pricing-page h1{font-size:clamp(36px,6vw,64px);line-height:1.08;letter-spacing:-.05em;margin:12px 0 20px}
+.bdl-commerce-intro{font-size:18px;color:var(--bdl-muted);line-height:1.7;max-width:660px}
+.bdl-price-kicker{font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--bdl-accent)}
+.bdl-price-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:32px 0}
+.bdl-price-card{display:flex;flex-direction:column;align-items:flex-start;padding:clamp(24px,4vw,36px);border:1px solid var(--bdl-border);border-radius:26px;background:var(--bdl-surface);min-width:0}
+.bdl-price-card[data-featured=true]{border-color:var(--bdl-accent)}
+.bdl-price-card h2{font-size:26px;letter-spacing:-.03em;margin:14px 0}
+.bdl-price-card .bdl-price-amount{font-size:42px;font-weight:800;letter-spacing:-.04em;margin:0!important;color:var(--bdl-text)!important}
+.bdl-price-amount span{font-size:15px;letter-spacing:0;font-weight:500;color:var(--bdl-muted)}
+.bdl-price-card p,.bdl-price-card li,.bdl-commerce-details p{font-size:14px;line-height:1.75;color:var(--bdl-muted)}
+.bdl-price-card ul{padding-left:20px;margin:12px 0 28px;flex:1}.bdl-price-card li+li{margin-top:10px}
+.bdl-price-card>.bdl-btn{margin-top:auto;max-width:100%;white-space:normal}
+.bdl-commerce-details{border-top:1px solid var(--bdl-border);padding-top:22px;max-width:760px}
+.bdl-commerce-details h2{font-size:22px;letter-spacing:-.03em;margin-top:28px}
+.bdl-commerce-nav{font-size:13px;color:var(--bdl-text);text-underline-offset:4px}
+.bdl-quote-send{margin:18px 0;display:grid;gap:12px}
+.bdl-quote-consent{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.6}
+.bdl-quote-consent input{margin-top:4px;accent-color:var(--bdl-accent)}
+.bdl-quote-send [role=status]{font-size:13px;line-height:1.6}.bdl-quote-send .bdl-btn{justify-self:start}
+@media(max-width:680px){.bdl-price-grid{grid-template-columns:1fr}.bdl-commerce-nav{font-size:12px}.bdl-pricing-page{padding:24px 20px}}
