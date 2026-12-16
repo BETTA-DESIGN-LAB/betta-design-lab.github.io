@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 const root = resolve(import.meta.dirname, 'apps');
 const registry = JSON.parse(readFileSync(resolve(import.meta.dirname, 'generators.json'), 'utf8'));
 const input: Record<string, string> = { hub: resolve(root, 'index.html') };
+for (const page of ['abbonamenti', 'preventivo']) input[page] = resolve(root, page, 'index.html');
 for (const g of registry.generators) {
   if (g.status === 'planned') continue;
   const page = resolve(root, g.id, 'index.html');
