@@ -3,6 +3,7 @@ import './hub.css';
 import { BRAND } from '@bdl/brand';
 import { el, initTheme, themeToggle, brandLogo, usageHelp, printerButton, button } from '@bdl/ui-kit';
 import registry from '../../generators.json';
+import {SUBSCRIPTIONS,monthlyPrice} from '../shared/commerce';
 
 interface Entry { id: string; name: string; status: 'live' | 'beta' | 'planned'; category: string; blurb: string; }
 
@@ -72,7 +73,7 @@ const services=el('section',{class:'hub-services',id:'servizi'},
  el('div',{},el('span',{class:'hub-eyebrow'},'Il tuo prossimo passo'),el('h2',{},'Dall’idea alla stampa.'),el('p',{},'Crea liberamente per te. Se vuoi vendere gli oggetti che realizzi, scopri come funziona l’uso commerciale.')),
  el('div',{class:'hub-service-copy'},el('h3',{},'Uso personale e commerciale'),el('p',{},BRAND.license.free+' '+BRAND.license.commercial),
  el('p',{class:'bdl-hint'},'La licenza riguarda la vendita delle stampe. Il download del modello non include una licenza commerciale.')));
-if(BRAND.urls.support)services.append(el('a',{class:'bdl-btn',href:BRAND.urls.support},'Richiedi la licenza via email'));
+if(BRAND.urls.support)services.append(el('a',{class:'bdl-btn',href:'./abbonamenti/'},'Vedi prezzi e abbonamenti'));
 const contactIcon=(path:string)=>el('span',{class:'hub-contact-icon',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>'});
 const contactLink=(label:string,detail:string,href:string,path:string,external=false)=>el('a',{class:'hub-contact-card',href,...(external?{target:'_blank',rel:'noopener noreferrer'}:{})},
  contactIcon(path),el('span',{},el('strong',{},label),el('span',{class:'hub-contact-detail'},detail)),el('span',{'aria-hidden':'true'},external?'↗':'→'));
@@ -83,7 +84,7 @@ const contacts=el('section',{class:'hub-contacts',id:'contatti','aria-labelledby
  contactLink('Instagram','@betta_design_lab__3d',BRAND.urls.instagram,'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".5" fill="currentColor"/>',true),
  contactLink('TikTok','@filippobettarini10',BRAND.urls.tiktok,'<path d="M14 3v12.5a4.5 4.5 0 1 1-4-4.47M14 3c.6 3.5 2.5 5 6 5"/>',true)));
 document.body.append(
- el('header',{class:'bdl-topbar'},brandLogo('./'),el('nav',{class:'hub-nav','aria-label':'Navigazione principale'},el('a',{href:'#generatori'},'Generatori'),el('a',{href:'#come-funziona'},'Come funziona'),el('a',{href:'#servizi'},'Uso e licenza'),el('a',{href:'#contatti'},'Contatti')),el('span',{class:'bdl-spacer'}),printerButton(true),themeToggle()),
+ el('header',{class:'bdl-topbar'},brandLogo('./'),el('nav',{class:'hub-nav','aria-label':'Navigazione principale'},el('a',{href:'#generatori'},'Generatori'),el('a',{href:'#come-funziona'},'Come funziona'),el('a',{href:'./abbonamenti/'},'Prezzi'),el('a',{href:'#contatti'},'Contatti')),el('span',{class:'bdl-spacer'}),printerButton(true),themeToggle()),
  el('main',{class:'hub'},
   el('section',{class:'hub-hero'},
    el('div',{class:'hub-hero-copy'},el('span',{class:'hub-eyebrow'},'Un oggetto. Il tuo stile.'),el('h1',{},'Le tue idee,',el('br'),'in ',el('span',{},'forma.')),
@@ -98,9 +99,12 @@ document.body.append(
   el('div',{class:'hub-grid-heading',id:'generatori'},el('div',{},el('span',{class:'hub-eyebrow'},'Esplora la suite'),el('h2',{},'Cosa creiamo oggi?')),count),
   filters,grid,
   el('aside',{class:'hub-svg-callout'},el('span',{class:'hub-small-icon',html:ART['image-svg']}),el('div',{},el('h2',{},'Hai un logo o un disegno?'),el('p',{},'Converti un’immagine in SVG e usala nei generatori compatibili.')),el('a',{class:'bdl-btn',href:'./image-svg/'},'Prepara il tuo SVG')),
+  el('section',{class:'hub-services',id:'prezzi'},
+   el('div',{},el('span',{class:'hub-eyebrow'},'Prezzi e licenze'),el('h2',{},'Crea per te. O crea per vendere.'),el('p',{},'Due piani mensili, con pagamento su PayPal. La vendita dei file digitali resta esclusa.')),
+   el('div',{class:'hub-service-copy'},el('h3',{},'Standard · '+monthlyPrice(SUBSCRIPTIONS.standard.monthly)+' / mese'),el('p',{},'Uso personale. Stiamo definendo i generatori inclusi: acquisto non ancora disponibile.'),el('h3',{},'Commerciale · '+monthlyPrice(SUBSCRIPTIONS.commerciale.monthly)+' / mese'),el('p',{},'Tutti i generatori pubblicati e licenza per vendere le stampe fisiche mentre il piano è attivo.'),el('a',{class:'bdl-btn',href:'./abbonamenti/'},'Confronta i piani'),el('a',{class:'bdl-btn',href:'./preventivo/'},'Richiedi una stampa'))),
   services,contacts,
   el('details',{class:'hub-coming'},el('summary',{},'Stiamo lavorando anche a…'),el('p',{},planned.map(g=>g.name).join(' · '))),
   usageHelp(),
-  el('footer',{class:'hub-footer'},el('span',{},'© '+BRAND.year+' '+BRAND.name),el('a',{href:'#generatori'},'Esplora i generatori'),el('a',{href:'#servizi'},'Uso e licenza'),el('a',{href:BRAND.urls.support},BRAND.email),el('a',{href:BRAND.urls.instagram,target:'_blank',rel:'noopener noreferrer'},'Instagram'),el('a',{href:BRAND.urls.tiktok,target:'_blank',rel:'noopener noreferrer'},'TikTok'),el('span',{},BRAND.license.free)))
+  el('footer',{class:'hub-footer'},el('span',{},'© '+BRAND.year+' '+BRAND.name),el('a',{href:'#generatori'},'Esplora i generatori'),el('a',{href:'./abbonamenti/'},'Prezzi'),el('a',{href:BRAND.urls.support},BRAND.email),el('a',{href:BRAND.urls.instagram,target:'_blank',rel:'noopener noreferrer'},'Instagram'),el('a',{href:BRAND.urls.tiktok,target:'_blank',rel:'noopener noreferrer'},'TikTok'),el('span',{},BRAND.license.free)))
 );
 filter('Tutti');
