@@ -228,6 +228,12 @@ export function createViewer(host: HTMLElement, opts: ViewerOptions = {}): Viewe
       if(!button){
         button=iconButton({label:handle.label??'Sposta dettaglio',icon:ICONS.link,onClick:()=>{}});
         Object.assign(button.style,{position:'absolute',zIndex:'1',transform:'translate(-50%, -50%)',touchAction:'none',cursor:'grab'});
+        if(handle.id==='ring'||handle.id==='eyelet'){
+          button.replaceChildren();
+          Object.assign(button.style,{width:'28px',height:'28px',minWidth:'28px',minHeight:'28px',padding:'0',borderRadius:'50%',background:'transparent',border:'1.5px dashed #ff4b16',boxShadow:'none',opacity:'.75'});
+          button.addEventListener('pointerenter',()=>{button!.style.opacity='1';});
+          button.addEventListener('pointerleave',()=>{button!.style.opacity='.75';});
+        }
         button.addEventListener('pointerdown',event=>{const current=opts.dragHandles?.().find(h=>h.id===handle.id);if(event.button===0&&current)startHandle(event,current);});
         button.addEventListener('keydown',event=>{const delta:{[key:string]:[number,number]}={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]},d=delta[event.key],current=opts.dragHandles?.().find(h=>h.id===handle.id);if(d&&current){event.preventDefault();opts.onMoveHandle?.(current.id,[current.position[0]+d[0],current.position[1]+(current.plane==='xz'?0:d[1]),current.position[2]+(current.plane==='xz'?d[1]:0)],true);}});
         host.append(button);handleButtons.set(handle.id,button);
