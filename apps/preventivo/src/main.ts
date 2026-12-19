@@ -1,6 +1,6 @@
 import '@bdl/ui-kit/style.css';
 import '@bdl/ui-kit/commerce.css';
-import {quotePayload} from './request.ts';
+import {sendQuote,quoteMailto,type QuoteRequest} from './request.ts';
 import {BRAND} from '@bdl/brand';
 import {el,initTheme,themeToggle,brandLogo,button,section,toggle,toast} from '@bdl/ui-kit';
 import {download} from '@bdl/export';
@@ -45,17 +45,25 @@ function update(){job=sanitizeJob(job);rates=sanitizeRates(rates);const q=estima
 document.body.append(el('header',{class:'bdl-topbar'},brandLogo('../'),el('span',{class:'bdl-spacer'}),el('a',{class:'bdl-commerce-nav',href:'../abbonamenti/'},'Prezzi e abbonamenti'),themeToggle()),el('main',{class:'bdl-quote-page'},el('div',{class:'bdl-quote-intro'},el('span',{class:'bdl-quote-kicker'},'DALLA TUA IDEA ALLA STAMPA'),el('h1',{},'Quanto costa realizzarlo?'),el('p',{},'Scegli il tuo oggetto. La stima si aggiorna mentre lo personalizzi.'),el('p',{class:'bdl-quote-draft'},'Stima indicativa · conferma finale via email')),el('div',{class:'bdl-quote-layout'},el('div',{},modelPanel,contact),summary),...(import.meta.env.DEV?[ratesPanel]:[])));
 paintFields();update();
 
-const delivery=el('p',{role:'status','aria-live':'polite'});
-const send=el('button',{class:'bdl-btn','data-variant':'primary',type:'button'},'Prepara email per Betta Design Lab');
-const emailRequest=el('div',{class:'bdl-quote-send'},el('p',{class:'bdl-hint'},'Si apre la tua app email con progetto e riepilogo compilati. Premi Invia per recapitarli a Betta Design Lab. L’invio automatico dal sito è in preparazione.'),send,delivery);
-send.addEventListener('click',()=>{
- for(const field of [customer,email,phone,link])if(!field.reportValidity()){field.focus();return;}
+function requestDetails():QuoteRequest{
  const q=estimate(job,rates);
+ return {name:customer.value,email:email.value,phone:phone.value,project:link.value,notes:notes.value,summary:[TYPES[job.kind],job.width+' × '+job.depth+' × '+job.height+' mm','Quantità: '+job.quantity,'Colori: '+color.value+' · '+job.colors,'Consegna: '+(job.shipping?'Spedizione in Italia':'Ritiro'),'Kit LED: '+(job.kit?'Sì':'No'),'Stima indicativa: '+euro(q.total)+' · da confermare','Materiale per pezzo: '+q.grams.toFixed(1)+' g','Ore per pezzo: '+q.hours.toFixed(1),job.manual?'Dati dello slicer inseriti dal cliente':'Stima geometrica semplificata'].join('\n')};
+}
+const delivery=el('p',{role:'status','aria-live':'polite'});
+const send=el('button',{class:'bdl-btn','data-variant':'primary',type:'submit'},'Invia richiesta a Betta Design Lab');
+const fallback=el('a',{class:'bdl-btn',hidden:true},'Apri l’email alternativa');
+const honey=el('input',{type:'text',name:'botcheck',tabindex:-1,autocomplete:'off',hidden:true,'aria-hidden':'true'});
+const form=el('form',{class:'bdl-quote-send'},honey,el('p',{class:'bdl-hint'},'Con l’invio, nome, email e dettagli del progetto vengono trasmessi a Betta Design Lab tramite ',el('a',{href:'https://web3forms.com/privacy',target:'_blank',rel:'noopener noreferrer'},'Web3Forms'),' per rispondere alla richiesta. Non inviare dati di pagamento.'),send,delivery,fallback);
+form.addEventListener('submit',async event=>{
+ event.preventDefault();if(honey.value||send.disabled)return;
+ for(const field of [customer,email,phone,link])if(!field.reportValidity()){field.focus();return;}
+ const request=requestDetails();
+ try{fallback.href=quoteMailto(request);}catch(error){delivery.textContent=error instanceof Error?error.message:'Controlla i dati inseriti.';return;}
+ send.disabled=true;fallback.hidden=true;delivery.textContent='Invio della richiesta…';
  try{
-  const payload=quotePayload({name:customer.value,email:email.value,phone:phone.value,project:link.value,notes:notes.value,summary:[TYPES[job.kind],job.width+' × '+job.depth+' × '+job.height+' mm','Quantità: '+job.quantity,'Colori: '+color.value+' · '+job.colors,'Consegna: '+(job.shipping?'Spedizione in Italia':'Ritiro'),'Kit LED: '+(job.kit?'Sì':'No'),'Stima indicativa: '+euro(q.total)+' · da confermare','Materiale per pezzo: '+q.grams.toFixed(1)+' g','Ore per pezzo: '+q.hours.toFixed(1),job.manual?'Dati dello slicer inseriti dal cliente':'Stima geometrica semplificata'].join('\n')});
-  const body=['Richiesta di preventivo — nessun ordine o pagamento','Nome: '+payload.name,'Email: '+payload.email,'Telefono: '+payload.telefono,'Configurazione: '+payload.configurazione,'Personalizzazioni: '+payload.personalizzazioni,payload.riepilogo].join('\n\n');
-  window.location.href='mailto:'+BRAND.email+'?subject='+encodeURIComponent(payload._subject)+'&body='+encodeURIComponent(body);
-  delivery.textContent='Email preparata. Controllala e premi Invia nella tua app di posta. Se non si apre, scarica il riepilogo e scrivici a '+BRAND.email+'.';
- }catch(error){delivery.textContent=error instanceof Error?error.message:'Controlla i dati inseriti.';}
+  await sendQuote(request);
+  delivery.textContent='Richiesta acquisita. Ti risponderemo all’indirizzo indicato. Nessun ordine o pagamento è stato creato.';
+  send.textContent='Richiesta inviata';
+ }catch(error){delivery.textContent=error instanceof Error?error.message:'Invio non riuscito.';fallback.hidden=false;send.disabled=false;}
 });
-contact.append(emailRequest);
+contact.append(form);
