@@ -31,6 +31,7 @@ const ART: Record<string, string> = {
 
 // Immagini illustrative generate: non fotografie di stampe collaudate.
 const PHOTO_ALT:Record<string,string>={
+ plaque:'Anteprima illustrativa di targhetta avorio su piedistallo e targhetta a osso terracotta con testo in rilievo',
  bubble:'Anteprima illustrativa di lettere Bubble JOY arancioni, azzurre e gialle con texture a maglia',
  keychain:'Esempio illustrativo di portachiavi Betta arancione e bianco con anello metallico',
  lamp:'Esempio illustrativo di lampada avorio a spirale con base scura',
