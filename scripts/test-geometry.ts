@@ -1,3 +1,4 @@
+import './test-plaque.ts';
 import './test-suite-eyelets.ts';
 import './test-ring-terrain.ts';
 import './test-texture-box-art.ts';
