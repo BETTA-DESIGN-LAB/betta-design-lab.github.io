@@ -112,6 +112,13 @@
       "status": "live",
       "category": "Creatività",
       "blurb": "Trasforma un quartiere in un plastico stampabile con edifici, strade, acqua e parchi."
+    },
+    {
+      "id": "plaque",
+      "name": "Targhe e targhette",
+      "status": "live",
+      "category": "Ufficio",
+      "blurb": "Targhe di ogni forma, testi e SVG, supporti da scrivania e fissaggi personalizzati."
     }
   ]
 }
