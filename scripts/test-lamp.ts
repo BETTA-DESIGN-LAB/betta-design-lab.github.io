@@ -4,6 +4,7 @@ import {DEFAULTS,sanitize} from '../apps/lamp/src/params.ts';
 import {parseSTL} from '../apps/keycap/src/stl.ts';
 import {toSTL,to3MF} from '@bdl/export';
 import {groundPart} from '../apps/coaster/src/parts.ts';
+import {baseLift} from '../apps/lamp/src/base-design.ts';
 const M=await loadManifold();let count=0;
 function check(parts:Part[]){const s=new Scope();try{for(const p of parts){const mesh=new M.Mesh({numProp:3,vertProperties:p.mesh.positions,triVerts:p.mesh.indices});mesh.merge();const m=s.t(new M.Manifold(mesh));if(m.status()!=='NoError'||m.volume()<=0)throw Error('Lampada non valida: '+p.name);const d=m.decompose();d.forEach(x=>s.t(x));if(d.length!==1)throw Error('Lampada scollegata '+p.name);if(Math.abs(bounds([groundPart(p)]).min[2])>.001)throw Error('Pezzo non sul piatto');}if(!to3MF(parts.map(groundPart),{title:'Test lampada'}).length)throw Error('Export vuoto');}finally{s.free();}}
 for(const shape of ['cylinder','bulb','waist'] as const)for(const texture of ['smooth','wave','spiral'] as const)for(const wall of [.6,.8,2]){check(build(M,{...DEFAULTS,shape,texture,wall,height:wall===2?50:150,diameter:wall===.6?80:110,amplitude:6,twist:180}).parts);count++;}
@@ -20,13 +21,13 @@ console.log(`Lampade: ${count} combinazioni, STL e campione incastro verificati.
 {
  const scope=new Scope(),t=<T extends {delete():void}>(v:T)=>scope.t(v);
  try{
-  const parts=build(M,DEFAULTS).parts;
+  const parts=build(M,DEFAULTS).parts,liftBase=baseLift(DEFAULTS);
   const from=(part:Part)=>{const mesh=new M.Mesh({numProp:3,vertProperties:part.mesh.positions,triVerts:part.mesh.indices});mesh.merge();return t(new M.Manifold(mesh));};
   const base=from(parts[0]),shade=from(parts[1]);
-  const wire=t(t(t(M.Manifold.cylinder(50,3,3,48)).rotate([90,0,0])).translate([0,-15,LED.floor+3]));
-  const usb=t(t(M.Manifold.cube([18,30,10],true)).translate([0,-80,LED.floor+3]));
-  const control=t(t(M.Manifold.cube([22,45,15],true)).translate([0,-125,LED.floor+3]));
-  const module=t(t(M.Manifold.cylinder(LED.height,LED.diameter/2,LED.diameter/2,96)).translate([0,0,LED.floor]));
+  const wire=t(t(t(M.Manifold.cylinder(50,3,3,48)).rotate([90,0,0])).translate([0,-15,liftBase+LED.floor+3]));
+  const usb=t(t(M.Manifold.cube([18,30,10],true)).translate([0,-80,liftBase+LED.floor+3]));
+  const control=t(t(M.Manifold.cube([22,45,15],true)).translate([0,-125,liftBase+LED.floor+3]));
+  const module=t(t(M.Manifold.cylinder(LED.height,LED.diameter/2,LED.diameter/2,96)).translate([0,0,liftBase+LED.floor]));
   for(let lift=0;lift<=24;lift+=1){
    for(const [name,part]of [['filo',wire],['USB esterna',usb],['comando esterno',control],['LED',module]] as const){
     const moving=t(part.translate([0,0,lift]));
@@ -34,7 +35,7 @@ console.log(`Lampade: ${count} combinazioni, STL e campione incastro verificati.
    }
   }
   if(t(wire.intersect(shade)).volume()>.001)throw Error('Il paralume schiaccia il cavo');
-  const floorProbe=t(t(M.Manifold.cube([6,5,2],true)).translate([0,-34,1.5]));
+  const floorProbe=t(t(M.Manifold.cube([6,5,2],true)).translate([0,-34,liftBase+1.5]));
   if(t(floorProbe.subtract(base)).volume()>.001)throw Error('Fondo indebolito sotto il passaggio cavo');
   if(LED.cableSlotWidth<8)throw Error('Scanalatura cavo troppo stretta');
  }finally{scope.free();}
