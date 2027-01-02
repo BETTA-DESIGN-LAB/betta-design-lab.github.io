@@ -1,3 +1,5 @@
+import './test-lamp-bases.ts';
+import './test-lamp-design.ts';
 import './test-plaque.ts';
 import './test-suite-eyelets.ts';
 import './test-ring-terrain.ts';
